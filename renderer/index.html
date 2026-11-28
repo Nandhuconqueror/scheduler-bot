@@ -1,0 +1,1014 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Scheduler Bot</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body class="theme-dark">
+  <!-- Custom Titlebar with new project logo -->
+  <div class="titlebar" id="titlebar">
+    <div class="titlebar-left">
+      <img src="../assets/logo.png" class="app-logo-img" alt="Scheduler Bot" />
+      <span class="app-title">Scheduler Bot</span>
+      <span class="app-version">v3.0 Pro Calendar</span>
+    </div>
+    <div class="titlebar-controls">
+      <button class="voice-assistant-tb-btn" id="btn-voice-assistant" title="Hey Scheduler Voice Assistant (Offline)" onclick="App.openVoiceAssistant()">
+        <span class="voice-wave-dot"></span>
+        <span class="voice-btn-text">🎙️ Hey Scheduler</span>
+      </button>
+      <button class="tb-btn" id="btn-theme-toggle" title="Toggle Light / Dark Theme">🌙</button>
+      <button class="tb-btn" id="btn-minimize" title="Minimize">─</button>
+      <button class="tb-btn" id="btn-maximize" title="Maximize">□</button>
+      <button class="tb-btn tb-close" id="btn-close" title="Close to Tray">✕</button>
+    </div>
+  </div>
+
+  <!-- Main Layout -->
+  <div class="app-layout">
+    <!-- Sidebar -->
+    <nav class="sidebar">
+      <div class="nav-items">
+        <button class="nav-item active" data-page="dashboard">
+          <span class="nav-icon">📊</span>
+          <span class="nav-label">Dashboard</span>
+        </button>
+        <button class="nav-item" data-page="calendar">
+          <span class="nav-icon">📅</span>
+          <span class="nav-label">Calendar & Events</span>
+          <span class="badge" id="badge-events">0</span>
+        </button>
+        <button class="nav-item" data-page="reminders">
+          <span class="nav-icon">⏰</span>
+          <span class="nav-label">Reminders</span>
+          <span class="badge" id="badge-active">0</span>
+        </button>
+        <button class="nav-item" data-page="reports">
+          <span class="nav-icon">📈</span>
+          <span class="nav-label">Weekly Reports</span>
+        </button>
+        <button class="nav-item" data-page="team">
+          <span class="nav-icon">👥</span>
+          <span class="nav-label">Team Sharing</span>
+        </button>
+        <button class="nav-item" data-page="logs">
+          <span class="nav-icon">📋</span>
+          <span class="nav-label">Activity Log</span>
+        </button>
+        <button class="nav-item voice-nav-item" onclick="App.openVoiceAssistant()">
+          <span class="nav-icon">🎙️</span>
+          <span class="nav-label">Voice Assistant</span>
+          <span class="badge" style="background:rgba(56,189,248,0.2);color:#38bdf8;">Offline</span>
+        </button>
+        <button class="nav-item" data-page="settings">
+          <span class="nav-icon">⚙️</span>
+          <span class="nav-label">Settings</span>
+        </button>
+      </div>
+      <div class="sidebar-footer">
+        <div class="status-dot" id="status-dot"></div>
+        <span class="status-text" id="status-text">Active & Monitoring</span>
+      </div>
+    </nav>
+
+    <!-- Content Area -->
+    <main class="content">
+
+      <!-- ═══ DASHBOARD ═══════════════════════════════ -->
+      <div class="page active" id="page-dashboard">
+        <div class="page-header">
+          <div>
+            <h1 class="page-title">Dashboard</h1>
+            <p class="page-subtitle" id="current-datetime"></p>
+          </div>
+          <div style="display:flex; gap:10px;">
+            <button class="btn-secondary" onclick="App.openEventModal()">
+              📅 + Add Event
+            </button>
+            <button class="btn-primary" onclick="App.openReminderModal()">
+              ⏰ + New Reminder
+            </button>
+          </div>
+        </div>
+
+        <!-- Stats Cards -->
+        <div class="stats-grid">
+          <div class="stat-card">
+            <div class="stat-icon">⏰</div>
+            <div class="stat-info">
+              <div class="stat-value" id="stat-total">0</div>
+              <div class="stat-label">Active Reminders</div>
+            </div>
+          </div>
+          <div class="stat-card active-card">
+            <div class="stat-icon">📅</div>
+            <div class="stat-info">
+              <div class="stat-value" id="stat-events-today">0</div>
+              <div class="stat-label">Events & Meetings Today</div>
+            </div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-icon">🎯</div>
+            <div class="stat-info">
+              <div class="stat-value" id="stat-today">0</div>
+              <div class="stat-label">Breaks Taken Today</div>
+            </div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-icon">⏭</div>
+            <div class="stat-info">
+              <div class="stat-value" id="stat-next">--:--</div>
+              <div class="stat-label">Next Reminder</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Phase 7: Quick Lunch & Away-from-Desk Mode Banner -->
+        <div class="section">
+          <div class="lunch-banner-card" id="lunch-banner-card">
+            <div class="lunch-banner-left">
+              <div class="lunch-icon-badge" id="lunch-icon-badge">🍱</div>
+              <div class="lunch-banner-info">
+                <div class="lunch-banner-title">
+                  <h3>Quick Lunch & Away-from-Desk Mode</h3>
+                  <span class="phase-tag">Phase 7</span>
+                  <span class="lunch-status-badge badge-idle" id="lunch-status-badge">🟢 Ready • Normal Routine</span>
+                </div>
+                <div class="lunch-banner-desc" id="lunch-banner-desc">
+                  Going for a meal? Silence all break overlays with 1 click. When your timer concludes, Scheduler Bot automatically welcomes you back with a posture & hydration refresh.
+                </div>
+                <div class="lunch-tip-text" id="lunch-tip-text">
+                  💡 <em>Pre-meal tip: Drinking a glass of water 15 minutes before lunch aids metabolic digestion.</em>
+                </div>
+              </div>
+            </div>
+            <div class="lunch-banner-right" id="lunch-controls-idle">
+              <div class="lunch-duration-pills">
+                <button type="button" class="lunch-pill" data-mins="30" onclick="App.selectLunchDuration(30)">30m</button>
+                <button type="button" class="lunch-pill active" data-mins="45" onclick="App.selectLunchDuration(45)">45m</button>
+                <button type="button" class="lunch-pill" data-mins="60" onclick="App.selectLunchDuration(60)">60m</button>
+              </div>
+              <button class="btn-primary lunch-start-btn" onclick="App.startLunchMode()">
+                🍱 Go for Lunch
+              </button>
+            </div>
+            <div class="lunch-banner-right" id="lunch-controls-active" style="display:none;">
+              <div class="lunch-countdown-box">
+                <span class="lunch-countdown-sub">Time Remaining:</span>
+                <div class="lunch-countdown-display" id="lunch-countdown-text">45:00</div>
+              </div>
+              <button class="btn-secondary lunch-back-btn" onclick="App.stopLunchMode()">
+                👋 I'm Back Early
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Today's Events & Meetings Section -->
+        <div class="section">
+          <div class="section-header">
+            <h2>📅 Today's Agenda & Meetings</h2>
+            <button class="btn-secondary" style="padding:4px 12px; font-size:12px;" onclick="App.showPage('calendar')">View Calendar →</button>
+          </div>
+          <div id="dashboard-events-list" class="dashboard-events-grid"></div>
+        </div>
+
+        <!-- Active Reminders Section -->
+        <div class="section">
+          <div class="section-header">
+            <h2>Active Routines</h2>
+            <span class="section-badge" id="active-count-label">0 active</span>
+          </div>
+          <div class="reminder-cards" id="dashboard-reminders"></div>
+        </div>
+
+        <!-- Smart Workspace Memory & Multi-Window Restorer (Phase 4) -->
+        <div class="section">
+          <div class="section-header">
+            <h2>🪟 Workspace Memory & Multi-Window Restorer <span class="phase-tag">Phase 4</span></h2>
+            <span class="section-badge badge-ready" id="workspace-status-badge">🟢 Ready • Layout Monitored</span>
+          </div>
+          <div class="workspace-memory-card">
+            <div class="workspace-memory-main">
+              <div class="workspace-memory-icon-badge">🪟</div>
+              <div class="workspace-memory-details">
+                <div class="workspace-memory-title">Dual-Monitor & Window Layout Resumption</div>
+                <div class="workspace-memory-desc" id="workspace-memory-desc">
+                  When breaks minimize your open applications, their multi-monitor layout, coordinates, and state are preserved in memory. Click <strong>Restore Workspace</strong> anytime to resume work with zero disruption.
+                </div>
+                <div class="workspace-memory-meta">
+                  <span class="meta-item">State: <strong id="workspace-state-text">Ready</strong></span>
+                  <span class="meta-dot">•</span>
+                  <span class="meta-item">Last Minimized: <strong id="workspace-last-time">None</strong></span>
+                  <span class="meta-dot">•</span>
+                  <span class="meta-item">Auto-Resumption: <strong id="workspace-auto-text">Enabled</strong></span>
+                </div>
+              </div>
+            </div>
+            <div class="workspace-memory-actions">
+              <button class="btn-primary" id="btn-restore-workspace" onclick="App.restoreWorkspace()">
+                🔄 Restore Workspace
+              </button>
+              <button class="btn-secondary" onclick="App.minimizeWorkspace()">
+                🗗 Minimize & Save Layout
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Quick Actions -->
+        <div class="section">
+          <div class="section-header"><h2>Quick Actions</h2></div>
+          <div class="quick-actions">
+            <button class="action-card" onclick="App.restoreWorkspace()">
+              <span class="action-icon">🔄</span>
+              <span class="action-label">Restore Workspace</span>
+              <span class="action-desc">Resume all minimized windows</span>
+            </button>
+            <button class="action-card" onclick="App.minimizeWorkspace()">
+              <span class="action-icon">🗗</span>
+              <span class="action-label">Minimize All Windows</span>
+              <span class="action-desc">Clear & preserve layout</span>
+            </button>
+            <button class="action-card" onclick="App.lockScreen()">
+              <span class="action-icon">🔒</span>
+              <span class="action-label">Lock Screen Now</span>
+              <span class="action-desc">Secure workstation</span>
+            </button>
+            <button class="action-card" onclick="App.showPage('calendar')">
+              <span class="action-icon">📅</span>
+              <span class="action-label">Schedule Meeting</span>
+              <span class="action-desc">Add event with reminder</span>
+            </button>
+            <button class="action-card voice-action-card" onclick="App.openVoiceAssistant()">
+              <span class="action-icon">🎙️</span>
+              <span class="action-label">Hey Scheduler</span>
+              <span class="action-desc">Offline voice assistant</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Upcoming Section -->
+        <div class="section">
+          <div class="section-header"><h2>Upcoming Breaks Today</h2></div>
+          <div id="upcoming-list" class="upcoming-list"></div>
+        </div>
+      </div>
+
+      <!-- ═══ CALENDAR & EVENTS (PHASE 3) ════════════ -->
+      <div class="page" id="page-calendar">
+        <div class="page-header">
+          <div>
+            <h1 class="page-title">Calendar & Events</h1>
+            <p class="page-subtitle">Schedule meetings, deadlines, and events with automated reminders</p>
+          </div>
+          <button class="btn-primary" onclick="App.openEventModal()">
+            📅 + Schedule Event / Meeting
+          </button>
+        </div>
+
+        <div class="calendar-layout">
+          <!-- Calendar Month Grid Card -->
+          <div class="calendar-card">
+            <div class="calendar-nav-bar">
+              <div class="calendar-month-title" id="cal-month-title">November 2026</div>
+              <div class="calendar-nav-controls">
+                <button class="btn-icon" onclick="App.prevMonth()" title="Previous Month">◀</button>
+                <button class="btn-secondary" style="padding:4px 12px; font-size:12px;" onclick="App.goToToday()">Today</button>
+                <button class="btn-icon" onclick="App.nextMonth()" title="Next Month">▶</button>
+              </div>
+            </div>
+
+            <!-- Day Headers -->
+            <div class="calendar-weekdays">
+              <span>Sun</span><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span>
+            </div>
+
+            <!-- Days Grid -->
+            <div class="calendar-grid" id="calendar-days-grid"></div>
+          </div>
+
+          <!-- Selected Day Agenda Panel -->
+          <div class="agenda-card">
+            <div class="agenda-header">
+              <div>
+                <h3 id="agenda-date-title">Selected Date</h3>
+                <span class="agenda-date-subtitle" id="agenda-date-subtitle">All scheduled events</span>
+              </div>
+              <button class="btn-primary" style="padding:6px 14px; font-size:12px;" onclick="App.openEventModal(null, State.selectedCalendarDate)">
+                + Add Here
+              </button>
+            </div>
+
+            <div class="agenda-list" id="agenda-list">
+              <div class="empty-state">Select a date on the calendar to view scheduled events</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- All Scheduled Events & Meetings (Already Created Events on Same Page) -->
+        <div class="section calendar-all-events-section" style="margin-top: 26px;">
+          <div class="section-header">
+            <div>
+              <h2>📋 All Scheduled Events & Meetings</h2>
+              <span class="section-badge" id="all-events-count-badge">0 events</span>
+            </div>
+            <div class="events-filter-bar">
+              <button class="filter-btn active" data-event-filter="all" onclick="App.setEventFilter('all')">All Events</button>
+              <button class="filter-btn" data-event-filter="upcoming" onclick="App.setEventFilter('upcoming')">⏳ Upcoming</button>
+              <button class="filter-btn" data-event-filter="today" onclick="App.setEventFilter('today')">📅 Today</button>
+              <button class="filter-btn" data-event-filter="Meeting" onclick="App.setEventFilter('Meeting')">👥 Meetings</button>
+              <button class="filter-btn" data-event-filter="completed" onclick="App.setEventFilter('completed')">✅ Completed</button>
+            </div>
+          </div>
+
+          <div class="all-events-grid" id="calendar-all-events-list">
+            <div class="empty-state">Loading scheduled events...</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ═══ REMINDERS ═══════════════════════════════ -->
+      <div class="page" id="page-reminders">
+        <div class="page-header">
+          <div>
+            <h1 class="page-title">Reminders</h1>
+            <p class="page-subtitle">Manage, categorize, and schedule smart workplace routines</p>
+          </div>
+          <button class="btn-primary" id="btn-new-reminder" onclick="App.openReminderModal()">
+            + New Reminder
+          </button>
+        </div>
+
+        <!-- Search & Category Filters -->
+        <div class="reminders-controls">
+          <div class="search-box">
+            <span class="search-icon">🔍</span>
+            <input type="text" id="reminders-search" placeholder="Search by name, category or #tag..." oninput="App.onSearchChange(this.value)" />
+          </div>
+          <div class="filter-bar">
+            <button class="filter-btn active" data-filter="all">All</button>
+            <button class="filter-btn" data-filter="Health">💧 Health</button>
+            <button class="filter-btn" data-filter="Break">☕ Break</button>
+            <button class="filter-btn" data-filter="Work">💼 Work</button>
+            <button class="filter-btn" data-filter="Focus">⚡ Focus</button>
+            <button class="filter-btn" data-filter="Meeting">📅 Meeting</button>
+          </div>
+        </div>
+
+        <div class="reminders-list" id="reminders-list"></div>
+      </div>
+
+      <!-- ═══ WEEKLY REPORTS ══════════════════════════ -->
+      <div class="page" id="page-reports">
+        <div class="page-header">
+          <div>
+            <h1 class="page-title">Weekly Schedule Reports</h1>
+            <p class="page-subtitle">Track your hydration, health breaks, and workplace ergonomics</p>
+          </div>
+          <button class="btn-secondary" onclick="App.loadWeeklyReports()">↻ Refresh</button>
+        </div>
+
+        <!-- Report KPI Cards -->
+        <div class="stats-grid">
+          <div class="stat-card">
+            <div class="stat-icon">🏆</div>
+            <div class="stat-info">
+              <div class="stat-value" id="rep-compliance">100%</div>
+              <div class="stat-label">Completion Rate</div>
+            </div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-icon">✅</div>
+            <div class="stat-info">
+              <div class="stat-value" id="rep-completed">0</div>
+              <div class="stat-label">Breaks Taken (7 Days)</div>
+            </div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-icon">⏱</div>
+            <div class="stat-info">
+              <div class="stat-value" id="rep-snoozed">0</div>
+              <div class="stat-label">Snoozed Sessions</div>
+            </div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-icon">📊</div>
+            <div class="stat-info">
+              <div class="stat-value" id="rep-total">0</div>
+              <div class="stat-label">Total Triggers</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Weekly Activity Visual Chart -->
+        <div class="section">
+          <div class="section-header"><h2>Daily Activity Breakdown (Last 7 Days)</h2></div>
+          <div class="chart-card">
+            <div class="bar-chart" id="weekly-bar-chart"></div>
+          </div>
+        </div>
+
+        <!-- Category Distribution -->
+        <div class="section">
+          <div class="section-header"><h2>Breaks by Category</h2></div>
+          <div class="category-breakdown-grid" id="category-breakdown-grid"></div>
+        </div>
+      </div>
+
+      <!-- ═══ TEAM SHARING ════════════════════════════ -->
+      <div class="page" id="page-team">
+        <div class="page-header">
+          <div>
+            <h1 class="page-title">Team Sharing & Templates</h1>
+            <p class="page-subtitle">Share standardized break schedules with coworkers or deploy team-wide routines</p>
+          </div>
+          <div class="header-actions">
+            <button class="btn-secondary" onclick="App.exportDataFile()">📤 Export My Schedule</button>
+            <button class="btn-secondary" onclick="App.importDataFile(false)">📥 Import Team Schedule</button>
+          </div>
+        </div>
+
+        <div class="section">
+          <div class="section-header">
+            <h2>Pre-Packaged Workplace Schedules</h2>
+            <span class="section-badge">1-Click Install</span>
+          </div>
+          <div class="templates-grid" id="team-templates-grid"></div>
+        </div>
+
+        <div class="section">
+          <div class="section-header"><h2>Team Bundle Operations</h2></div>
+          <div class="team-bundle-box">
+            <div class="bundle-col">
+              <h3>📦 Distribute Schedule to Your Team</h3>
+              <p>Export all active routines, custom sounds, and intervals into a single lightweight bundle (.json) file that coworkers can load in seconds.</p>
+              <button class="btn-primary" onclick="App.exportDataFile()">Generate Team Bundle File</button>
+            </div>
+            <div class="bundle-col">
+              <h3>📥 Join a Team Schedule</h3>
+              <p>Import a bundle received from your team lead or wellness manager. You can choose to merge it with your existing reminders or replace them.</p>
+              <button class="btn-secondary" onclick="App.importDataFile(false)">Merge with My Schedule</button>
+              <button class="btn-secondary" onclick="App.importDataFile(true)" style="margin-left: 8px;">Replace All Routines</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ═══ LOGS ═════════════════════════════════════ -->
+      <div class="page" id="page-logs">
+        <div class="page-header">
+          <div>
+            <h1 class="page-title">Activity Log</h1>
+            <p class="page-subtitle">Real-time log of break completions, snoozes, and actions</p>
+          </div>
+          <button class="btn-secondary" onclick="App.loadLogs()">↻ Refresh</button>
+        </div>
+        <div class="log-container" id="log-container">
+          <div class="empty-state">No activity yet</div>
+        </div>
+      </div>
+
+      <!-- ═══ SETTINGS ══════════════════════════════════ -->
+      <div class="page" id="page-settings">
+        <div class="page-header">
+          <div>
+            <h1 class="page-title">Settings</h1>
+            <p class="page-subtitle">Personalize theme, audio chimes, multi-display, and system behavior</p>
+          </div>
+        </div>
+
+        <div class="settings-container">
+          <!-- Theme -->
+          <div class="settings-group">
+            <h3 class="settings-group-title">🎨 Appearance & Theme</h3>
+            <div class="setting-row">
+              <div class="setting-info">
+                <span class="setting-label">Interface Theme</span>
+                <span class="setting-desc">Select between Dark workplace mode and Light high-contrast mode</span>
+              </div>
+              <div class="theme-switch-pills">
+                <button type="button" class="theme-pill" id="theme-dark-btn" onclick="App.setTheme('dark')">🌙 Dark</button>
+                <button type="button" class="theme-pill" id="theme-light-btn" onclick="App.setTheme('light')">☀️ Light</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Phase 5: Overlay Theme Builder -->
+          <div class="settings-group">
+            <h3 class="settings-group-title">🖼️ Break Overlay Theme <span class="phase-tag">Phase 5</span></h3>
+            <div class="setting-row">
+              <div class="setting-info">
+                <span class="setting-label">Overlay Visual Style</span>
+                <span class="setting-desc">Choose the visual theme for your full-screen break reminders</span>
+              </div>
+              <select id="setting-overlay-theme" class="settings-select" onchange="App.setOverlayTheme(this.value)">
+                <option value="default">🌃 Default (Dark Blue)</option>
+                <option value="minimal">⬛ Minimal (Pure Dark)</option>
+                <option value="space-explorer">🚀 Space Explorer (Indigo Galaxy)</option>
+                <option value="zen-garden">🌿 Zen Garden (Emerald Forest)</option>
+                <option value="neon-arcade">🎮 Neon Arcade (Purple Neon)</option>
+                <option value="forest-walk">🍂 Forest Walk (Autumn Leaves)</option>
+              </select>
+            </div>
+            <!-- Theme Preview Cards -->
+            <div class="overlay-theme-grid" id="overlay-theme-grid">
+              <div class="overlay-theme-card active" data-theme="default" onclick="App.setOverlayTheme('default')">
+                <div class="otc-preview" style="background:radial-gradient(circle,#1e293b,#0f172a)">
+                  <span>🌃</span>
+                </div>
+                <div class="otc-name">Default</div>
+                <div class="otc-desc">Dark Blue</div>
+              </div>
+              <div class="overlay-theme-card" data-theme="minimal" onclick="App.setOverlayTheme('minimal')">
+                <div class="otc-preview" style="background:linear-gradient(135deg,#18181b,#09090b)">
+                  <span>⬛</span>
+                </div>
+                <div class="otc-name">Minimal</div>
+                <div class="otc-desc">Pure Dark</div>
+              </div>
+              <div class="overlay-theme-card" data-theme="space-explorer" onclick="App.setOverlayTheme('space-explorer')">
+                <div class="otc-preview" style="background:radial-gradient(ellipse at 20% 50%,#0d1b4b,#030014)">
+                  <span>🚀</span>
+                </div>
+                <div class="otc-name">Space Explorer</div>
+                <div class="otc-desc">Indigo Galaxy</div>
+              </div>
+              <div class="overlay-theme-card" data-theme="zen-garden" onclick="App.setOverlayTheme('zen-garden')">
+                <div class="otc-preview" style="background:linear-gradient(160deg,#064e3b,#065f46,#047857)">
+                  <span>🌿</span>
+                </div>
+                <div class="otc-name">Zen Garden</div>
+                <div class="otc-desc">Emerald Forest</div>
+              </div>
+              <div class="overlay-theme-card" data-theme="neon-arcade" onclick="App.setOverlayTheme('neon-arcade')">
+                <div class="otc-preview" style="background:linear-gradient(135deg,#0f0a1e,#1a0533)">
+                  <span>🎮</span>
+                </div>
+                <div class="otc-name">Neon Arcade</div>
+                <div class="otc-desc">Purple Neon</div>
+              </div>
+              <div class="overlay-theme-card" data-theme="forest-walk" onclick="App.setOverlayTheme('forest-walk')">
+                <div class="otc-preview" style="background:linear-gradient(180deg,#78350f,#166534)">
+                  <span>🍂</span>
+                </div>
+                <div class="otc-name">Forest Walk</div>
+                <div class="otc-desc">Autumn Leaves</div>
+              </div>
+            </div>
+            <div class="setting-row" style="margin-top:14px; padding-top:14px; border-top: 1px solid var(--border);">
+              <div class="setting-info">
+                <span class="setting-label">Company / Brand Name</span>
+                <span class="setting-desc">Customize the app name shown in your overlays and About page</span>
+              </div>
+              <div style="display:flex; gap:10px; align-items:center;">
+                <input type="text" id="setting-company-name" class="form-input" style="width:200px;" placeholder="Your Company Name" oninput="App.saveSetting('company_name', this.value)">
+              </div>
+            </div>
+            <div class="setting-row">
+              <div class="setting-info">
+                <span class="setting-label">Preview Break Overlay</span>
+                <span class="setting-desc">See a live preview of your chosen overlay theme right now</span>
+              </div>
+              <button class="btn-primary" style="padding:8px 18px; font-size:13px;" onclick="App.previewOverlayTheme()">
+                👁️ Preview Selected Theme
+              </button>
+            </div>
+          </div>
+
+          <!-- Windows System -->
+          <div class="settings-group">
+            <h3 class="settings-group-title">🖥 Windows System Integration</h3>
+            <div class="setting-row">
+              <div class="setting-info">
+                <span class="setting-label">Start Automatically with Windows</span>
+                <span class="setting-desc">Launch Scheduler Bot silently in system tray upon Windows login</span>
+              </div>
+              <label class="toggle">
+                <input type="checkbox" id="setting-startup" onchange="App.toggleStartup(this.checked)">
+                <span class="slider"></span>
+              </label>
+            </div>
+            <div class="setting-row">
+              <div class="setting-info">
+                <span class="setting-label">Minimize to Tray on Close</span>
+                <span class="setting-desc">Keep running in the background when the main window is closed</span>
+              </div>
+              <label class="toggle">
+                <input type="checkbox" id="setting-minimize-tray" checked onchange="App.saveSetting('minimize_to_tray', this.checked ? '1' : '0')">
+                <span class="slider"></span>
+              </label>
+            </div>
+            <div class="setting-row">
+              <div class="setting-info">
+                <span class="setting-label">Auto-Restore Windows After Breaks (Phase 4)</span>
+                <span class="setting-desc">Automatically restore dual-monitor window layout and open apps when clicking Done on a break</span>
+              </div>
+              <label class="toggle">
+                <input type="checkbox" id="setting-auto-restore" checked onchange="App.saveSetting('auto_restore_windows', this.checked ? '1' : '0'); App.updateWorkspaceStatusUI();">
+                <span class="slider"></span>
+              </label>
+            </div>
+            <div class="setting-row">
+              <div class="setting-info">
+                <span class="setting-label">Show System Notifications</span>
+                <span class="setting-desc">Display desktop toast alert whenever a reminder fires</span>
+              </div>
+              <label class="toggle">
+                <input type="checkbox" id="setting-notifications" checked onchange="App.saveSetting('show_notifications', this.checked ? '1' : '0')">
+                <span class="slider"></span>
+              </label>
+            </div>
+          </div>
+
+          <!-- Multi-Display Setting -->
+          <div class="settings-group">
+            <h3 class="settings-group-title">🖥 Multiple Display Setup</h3>
+            <div class="setting-row">
+              <div class="setting-info">
+                <span class="setting-label">Reminder Overlay Target</span>
+                <span class="setting-desc">Where reminder screens should appear when triggered</span>
+              </div>
+              <select id="setting-display-target" class="settings-select" onchange="App.saveSetting('default_display', this.value)">
+                <option value="all">🖥 Show on All Connected Monitors (Recommended)</option>
+                <option value="primary">🖥 Primary Monitor Only</option>
+              </select>
+            </div>
+          </div>
+
+          <!-- Audio & Sounds -->
+          <div class="settings-group">
+            <h3 class="settings-group-title">🔊 Sound & Chime Selection</h3>
+            <div class="setting-row">
+              <div class="setting-info">
+                <span class="setting-label">Default Audio Alert</span>
+                <span class="setting-desc">Sound tone played for reminders</span>
+              </div>
+              <div style="display:flex; gap:10px; align-items:center;">
+                <select id="setting-default-sound" class="settings-select" onchange="App.saveSetting('default_sound', this.value)">
+                  <option value="chime">🎵 3-Note Chime (Ascending)</option>
+                  <option value="bell">🔔 Tibetan Bell (Harmonic)</option>
+                  <option value="zen">🧘 Zen Singing Bowl</option>
+                  <option value="gentle">🌿 Gentle Pulse</option>
+                </select>
+                <button class="btn-secondary" onclick="App.testSound(document.getElementById('setting-default-sound').value)">▶ Test</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Backup & Restore -->
+          <div class="settings-group">
+            <h3 class="settings-group-title">💾 Backup & Restore</h3>
+            <div class="setting-row">
+              <div class="setting-info">
+                <span class="setting-label">Export / Import Settings</span>
+                <span class="setting-desc">Save your configurations or restore from an earlier backup file</span>
+              </div>
+              <div style="display:flex; gap:10px;">
+                <button class="btn-secondary" onclick="App.exportDataFile()">Export Data</button>
+                <button class="btn-secondary" onclick="App.importDataFile(false)">Import Data</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Quick Test Actions -->
+          <div class="settings-group">
+            <h3 class="settings-group-title">🧪 Action Tests</h3>
+            <div class="test-actions">
+              <button class="btn-secondary" onclick="App.minimizeWorkspace()">Test Minimize & Save Layout</button>
+              <button class="btn-secondary" onclick="App.restoreWorkspace()">Test Restore Workspace</button>
+              <button class="btn-secondary" onclick="App.lockScreen()">Test Lock Screen</button>
+              <button class="btn-secondary" onclick="App.testWaterBreak()">Test Water Break Popup</button>
+            </div>
+          </div>
+
+          <!-- About Box with New Project Logo -->
+          <div class="settings-group">
+            <h3 class="settings-group-title">ℹ About</h3>
+            <div class="about-box">
+              <img src="../assets/logo.png" class="about-logo-img" alt="Scheduler Bot Logo" />
+              <div class="about-info">
+                <div class="about-name" id="about-company-name">Scheduler Bot</div>
+                <div class="about-version">Version 5.0.0 Pro — Multi-Phase with Overlay Theme Builder</div>
+                <div class="about-desc">Smart workplace reminder system with event scheduling, meeting countdowns, multi-display alerts, workspace memory restoration, custom overlay themes, team bundle sharing, and productivity analytics. Built for Windows.</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+    </main>
+  </div>
+
+  <!-- ═══ EVENT / MEETING MODAL (PHASE 3) ═══════════════════════════════ -->
+  <div class="modal-overlay" id="event-modal-overlay" onclick="App.closeEventModalOuter(event)">
+    <div class="modal" id="event-modal">
+      <div class="modal-header">
+        <h2 id="event-modal-title">📅 Schedule Event / Meeting</h2>
+        <button class="modal-close" onclick="App.closeEventModal()">✕</button>
+      </div>
+      <div class="modal-body">
+        <form id="event-form">
+          <input type="hidden" id="edit-event-id" value="" />
+
+          <div class="form-row">
+            <div class="form-group full">
+              <label>Event or Meeting Title *</label>
+              <input type="text" id="ev-title" placeholder="e.g. Q4 Sprint Planning or Client Demo" required maxlength="100" />
+            </div>
+          </div>
+
+          <div class="form-row">
+            <div class="form-group full">
+              <label>Description / Agenda</label>
+              <textarea id="ev-description" placeholder="Meeting goals, topics, or notes..." rows="2"></textarea>
+            </div>
+          </div>
+
+          <div class="form-row">
+            <div class="form-group">
+              <label>Event Date *</label>
+              <input type="date" id="ev-date" required />
+            </div>
+            <div class="form-group">
+              <label>Category / Type</label>
+              <select id="ev-type">
+                <option value="Meeting">👥 Team Meeting</option>
+                <option value="Client Call">📞 Client Call</option>
+                <option value="Webinar">🎓 Webinar / Workshop</option>
+                <option value="Deadline">⏰ Project Deadline</option>
+                <option value="Personal">🌱 Personal Event</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="form-row">
+            <div class="form-group">
+              <label>Start Time *</label>
+              <input type="time" id="ev-start-time" required value="10:00" />
+            </div>
+            <div class="form-group">
+              <label>End Time</label>
+              <input type="time" id="ev-end-time" value="11:00" />
+            </div>
+          </div>
+
+          <div class="form-row">
+            <div class="form-group full">
+              <label>Meeting Link / Location URL</label>
+              <input type="url" id="ev-link" placeholder="https://meet.google.com/xxx-xxxx-xxx or Zoom URL" />
+            </div>
+          </div>
+
+          <div class="form-row">
+            <div class="form-group">
+              <label>Remind Me Before Event</label>
+              <select id="ev-reminder-offset">
+                <option value="0">At event time</option>
+                <option value="5">5 minutes before</option>
+                <option value="10">10 minutes before</option>
+                <option value="15" selected>15 minutes before (Recommended)</option>
+                <option value="30">30 minutes before</option>
+                <option value="60">1 hour before</option>
+                <option value="1440">1 day before</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label>System Action</label>
+              <select id="ev-action">
+                <option value="notify">🔔 Full-Screen Notification & Chime</option>
+                <option value="minimize_all">🗗 Minimize All Windows (Meeting Focus)</option>
+                <option value="lock_screen">🔒 Lock Screen</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="form-row">
+            <div class="form-group full">
+              <label>Chime Sound</label>
+              <div style="display:flex; gap:8px;">
+                <select id="ev-sound" style="flex:1;">
+                  <option value="bell">🔔 Tibetan Bell</option>
+                  <option value="chime">🎵 3-Note Chime</option>
+                  <option value="zen">🧘 Zen Gong</option>
+                  <option value="gentle">🌿 Gentle Tone</option>
+                </select>
+                <button type="button" class="btn-icon" title="Test Audio" onclick="App.testSound(document.getElementById('ev-sound').value)">🔊</button>
+              </div>
+            </div>
+          </div>
+        </form>
+      </div>
+      <div class="modal-footer">
+        <button class="btn-secondary" onclick="App.closeEventModal()">Cancel</button>
+        <button class="btn-primary" onclick="App.saveEvent()">Save Event</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ═══ REMINDER MODAL ══════════════════════════════════════════════════ -->
+  <div class="modal-overlay" id="modal-overlay" onclick="App.closeModal(event)">
+    <div class="modal" id="reminder-modal">
+      <div class="modal-header">
+        <h2 id="modal-title">New Reminder</h2>
+        <button class="modal-close" onclick="App.closeReminderModal()">✕</button>
+      </div>
+      <div class="modal-body">
+        <form id="reminder-form">
+          <input type="hidden" id="edit-id" value="" />
+
+          <div class="form-row">
+            <div class="form-group full">
+              <label>Reminder Name *</label>
+              <input type="text" id="f-name" placeholder="e.g. 💧 Hydrate or 🧘 Shoulder Stretch" required maxlength="80" />
+            </div>
+          </div>
+
+          <div class="form-row">
+            <div class="form-group full">
+              <label>Description</label>
+              <textarea id="f-description" placeholder="Instructions or health tips for this break..." rows="2"></textarea>
+            </div>
+          </div>
+
+          <div class="form-row">
+            <div class="form-group">
+              <label>Category</label>
+              <select id="f-category">
+                <option value="Health">💧 Health & Wellness</option>
+                <option value="Break">☕ Rest Break</option>
+                <option value="Work">💼 Work & Meetings</option>
+                <option value="Focus">⚡ Focus & Pomodoro</option>
+                <option value="Meeting">📅 Team Standup / Meeting</option>
+                <option value="Personal">🌱 Personal Habit</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label>Tags (Comma-separated)</label>
+              <input type="text" id="f-tags" placeholder="e.g. hydration, eyes, posture" />
+            </div>
+          </div>
+
+          <div class="form-row">
+            <div class="form-group">
+              <label>Repeat Every (minutes) *</label>
+              <input type="number" id="f-interval" value="30" min="1" max="480" required />
+            </div>
+            <div class="form-group">
+              <label>System Action</label>
+              <select id="f-action">
+                <option value="notify">🔔 Full-Screen Notification Only</option>
+                <option value="minimize_all">🗗 Minimize All Windows (Work Pause)</option>
+                <option value="lock_screen">🔒 Lock Screen (Mandatory Break)</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="form-row">
+            <div class="form-group">
+              <label>Start Time</label>
+              <input type="time" id="f-start-time" value="09:00" />
+            </div>
+            <div class="form-group">
+              <label>End Time</label>
+              <input type="time" id="f-end-time" value="18:15" />
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label>Active Days</label>
+            <div class="day-picker" id="day-picker">
+              <button type="button" class="day-btn" data-day="1">Mon</button>
+              <button type="button" class="day-btn" data-day="2">Tue</button>
+              <button type="button" class="day-btn" data-day="3">Wed</button>
+              <button type="button" class="day-btn" data-day="4">Thu</button>
+              <button type="button" class="day-btn" data-day="5">Fri</button>
+              <button type="button" class="day-btn" data-day="6">Sat</button>
+              <button type="button" class="day-btn" data-day="0">Sun</button>
+            </div>
+          </div>
+
+          <!-- Sound & Display Targets -->
+          <div class="form-row">
+            <div class="form-group">
+              <label>Audio Chime Sound</label>
+              <div style="display:flex; gap:8px;">
+                <select id="f-sound-file" style="flex:1;">
+                  <option value="chime">🎵 3-Note Chime</option>
+                  <option value="bell">🔔 Harmonic Bell</option>
+                  <option value="zen">🧘 Zen Gong</option>
+                  <option value="gentle">🌿 Gentle Tone</option>
+                  <option value="custom">📁 Custom Audio File...</option>
+                </select>
+                <button type="button" class="btn-icon" title="Test Audio" onclick="App.testSound(document.getElementById('f-sound-file').value)">🔊</button>
+                <button type="button" class="btn-icon" id="btn-browse-sound" title="Browse Audio File" style="display:none;" onclick="App.browseCustomSound()">📁</button>
+              </div>
+              <input type="hidden" id="f-custom-sound-path" value="" />
+              <span id="custom-sound-label" style="display:none; font-size:11px; color:var(--text-muted); margin-top:4px;"></span>
+            </div>
+            <div class="form-group">
+              <label>Display Target</label>
+              <select id="f-display-target">
+                <option value="all">🖥 All Connected Monitors</option>
+                <option value="primary">🖥 Primary Monitor Only</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="form-row">
+            <div class="form-group toggle-group">
+              <label class="toggle-inline">
+                <input type="checkbox" id="f-sound" checked />
+                <span>🔊 Enable Sound</span>
+              </label>
+            </div>
+            <div class="form-group toggle-group">
+              <label class="toggle-inline">
+                <input type="checkbox" id="f-active" checked />
+                <span>✅ Active</span>
+              </label>
+            </div>
+          </div>
+        </form>
+      </div>
+      <div class="modal-footer">
+        <button class="btn-secondary" onclick="App.closeReminderModal()">Cancel</button>
+        <button class="btn-primary" onclick="App.saveReminder()">Save Reminder</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ═══ VOICE ASSISTANT HUD MODAL (Phase 6 Offline) ═══════════════════ -->
+  <div class="voice-modal-backdrop" id="voice-assistant-modal" style="display:none;">
+    <div class="voice-hud-card">
+      <div class="voice-hud-header">
+        <div class="voice-hud-title">
+          <span class="voice-pulse-ring">🎙️</span>
+          <div>
+            <h3>Hey Scheduler</h3>
+            <span class="voice-sub">Offline Natural Voice Assistant • Phase 6</span>
+          </div>
+        </div>
+        <button class="voice-close-btn" onclick="App.closeVoiceAssistant()">✕</button>
+      </div>
+
+      <!-- Animated Sound Wave Visualizer -->
+      <div class="voice-wave-container" id="voice-wave-box">
+        <div class="voice-bar"></div>
+        <div class="voice-bar"></div>
+        <div class="voice-bar"></div>
+        <div class="voice-bar"></div>
+        <div class="voice-bar"></div>
+        <div class="voice-bar"></div>
+        <div class="voice-bar"></div>
+      </div>
+
+      <div class="voice-status-label" id="voice-status-text">Click the microphone or type a command below</div>
+
+      <!-- Live Transcript and Assistant Reply -->
+      <div class="voice-dialogue-area" id="voice-dialogue">
+        <div class="voice-msg voice-msg-assistant">
+          👋 Hi! Say <strong>"Hey Scheduler, what's my agenda?"</strong> or choose a quick action below.
+        </div>
+      </div>
+
+      <!-- Quick Command Chips -->
+      <div class="voice-chips-container">
+        <button class="voice-chip" onclick="App.executeVoiceCommand('Going for lunch 45 minutes')">🍱 Go for lunch (45m)</button>
+        <button class="voice-chip" onclick="App.executeVoiceCommand('Back from lunch')">👋 Back from lunch</button>
+        <button class="voice-chip" onclick="App.executeVoiceCommand('Take a water break now')">💧 Take water break</button>
+        <button class="voice-chip" onclick="App.executeVoiceCommand('What is my agenda today?')">📅 What's my agenda?</button>
+        <button class="voice-chip" onclick="App.executeVoiceCommand('Restore workspace')">🪟 Restore workspace</button>
+        <button class="voice-chip" onclick="App.executeVoiceCommand('Minimize all windows')">🗗 Minimize windows</button>
+        <button class="voice-chip" onclick="App.executeVoiceCommand('Lock screen')">🔒 Lock screen</button>
+        <button class="voice-chip" onclick="App.executeVoiceCommand('Switch to dark mode')">🌙 Dark mode</button>
+        <button class="voice-chip" onclick="App.executeVoiceCommand('Switch to light mode')">☀️ Light mode</button>
+      </div>
+
+      <!-- Controls & Input Area -->
+      <div class="voice-input-row">
+        <input type="text" id="voice-text-input" class="voice-text-box" placeholder="Speak or type a command... (e.g. What's on my agenda?)" onkeydown="if(event.key==='Enter') App.submitTypedVoiceCommand()" />
+        <button class="voice-mic-main-btn" id="btn-voice-mic" onclick="App.toggleSpeechRecognition()" title="Click to Speak">
+          <span id="voice-mic-icon">🎙️</span>
+        </button>
+        <button class="voice-send-btn" onclick="App.submitTypedVoiceCommand()" title="Send Command">➤</button>
+      </div>
+
+      <div class="voice-footer-meta">
+        <label class="voice-toggle-label">
+          <input type="checkbox" id="voice-tts-toggle" checked />
+          <span>🔊 Spoken Voice Replies</span>
+        </label>
+        <span class="voice-badge-offline">🔒 100% Offline & Private</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- ═══ TOAST ═══════════════════════════════════════════════════════════ -->
+  <div class="toast" id="toast"></div>
+
+  <script src="app.js"></script>
+</body>
+</html>

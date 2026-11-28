@@ -1,0 +1,529 @@
+const { app, BrowserWindow, ipcMain, Tray, Menu, nativeImage, shell, dialog, screen } = require('electron');
+const path = require('path');
+const fs = require('fs');
+const { initDB, getAllReminders, getReminderById, createReminder, updateReminder,
+        deleteReminder, toggleReminder, getAllEvents, getEventById, getEventsForDate,
+        getTodayEvents, getUpcomingEvents, createEvent, updateEvent, deleteEvent,
+        toggleEventCompleted, markEventReminderTriggered, getRecentLogs, getSetting, setSetting,
+        getWeeklyReport, exportData, importData, getTeamTemplates, applyTeamTemplate,
+        updateLastLogStatus } = require('./database');
+const { startAllSchedulers, scheduleReminder, cancelReminder, restartReminder,
+        snoozeReminder, scheduleEventReminder, cancelEventReminder,
+        getSchedulerStatus, setMainWindow, setOverlayCallback, getNextFireTime,
+        startLunchMode, endLunchMode, getLunchStatus, isLunchModeActive } = require('./scheduler');
+const { showReminderOverlay, minimizeAllWindows, restoreWorkspaceWindows, getWorkspaceStatus, lockScreen, playNotificationSound, closeAllOverlays } = require('./systemActions');
+const { processVoiceCommand } = require('./voiceAssistant');
+
+let mainWindow = null;
+let tray = null;
+let isQuitting = false;
+
+// ─── App Ready ─────────────────────────────────────────────────────────────
+app.whenReady().then(() => {
+  initDB();
+  createMainWindow();
+  createTray();
+  startAllSchedulers();
+  setMainWindow(mainWindow);
+  setOverlayCallback(handleReminderOverlay);
+});
+
+app.on('window-all-closed', () => {
+  if (process.platform !== 'darwin' && isQuitting) {
+    app.quit();
+  }
+});
+
+app.on('before-quit', () => { isQuitting = true; });
+
+// ─── Main Window ───────────────────────────────────────────────────────────
+function createMainWindow() {
+  mainWindow = new BrowserWindow({
+    width: 1260,
+    height: 840,
+    minWidth: 980,
+    minHeight: 660,
+    frame: false,
+    titleBarStyle: 'hidden',
+    backgroundColor: '#0d1117',
+    icon: path.join(__dirname, '../assets/icon.png'),
+    webPreferences: {
+      nodeIntegration: true,
+      contextIsolation: false,
+      preload: path.join(__dirname, 'preload.js')
+    }
+  });
+
+  mainWindow.loadFile(path.join(__dirname, '../renderer/index.html'));
+
+  mainWindow.on('close', (e) => {
+    if (!isQuitting) {
+      e.preventDefault();
+      mainWindow.hide();
+    }
+  });
+
+  if (process.argv.includes('--dev')) {
+    mainWindow.webContents.openDevTools();
+  }
+}
+
+// ─── System Tray ───────────────────────────────────────────────────────────
+function createTray() {
+  try {
+    const iconPath = path.join(__dirname, '../assets/tray-icon.png');
+    let trayIcon = nativeImage.createFromPath(iconPath);
+    if (trayIcon.isEmpty()) {
+      const fallbackPath = path.join(__dirname, '../assets/icon.png');
+      trayIcon = nativeImage.createFromPath(fallbackPath).resize({ width: 16, height: 16 });
+    }
+
+    tray = new Tray(trayIcon);
+    tray.setToolTip('Scheduler Bot - Active');
+    updateTrayMenu();
+
+    tray.on('double-click', () => {
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        mainWindow.show();
+        mainWindow.focus();
+      }
+    });
+  } catch (err) {
+    console.error('Tray initialization error:', err);
+  }
+}
+
+function updateTrayMenu() {
+  if (!tray || tray.isDestroyed()) return;
+  try {
+    const reminders = getAllReminders().filter(r => r.active);
+    const schedulerStatus = getSchedulerStatus();
+    const todayEvents = getTodayEvents().filter(ev => !ev.is_completed);
+
+    const reminderItems = reminders.map(r => {
+      const sch = schedulerStatus.find(s => s.id === r.id);
+      const nextFire = sch ? sch.nextFire : getNextFireTime(r);
+      const timeStr = nextFire ? new Date(nextFire).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }) : 'Waiting';
+      return { label: `  ⏰ ${r.name} → ${timeStr}`, enabled: false };
+    });
+
+    const eventItems = todayEvents.map(ev => ({
+      label: `  📅 ${ev.start_time} - ${ev.title}`,
+      click: () => {
+        if (ev.meeting_link) shell.openExternal(ev.meeting_link);
+      }
+    }));
+
+    const contextMenu = Menu.buildFromTemplate([
+      { label: '🤖 Scheduler Bot', enabled: false },
+      { type: 'separator' },
+      { label: '── Active Reminders ──', enabled: false },
+      ...( reminderItems.length ? reminderItems : [{ label: '  No active routines', enabled: false }]),
+      { type: 'separator' },
+      { label: '── Today\'s Events ──', enabled: false },
+      ...( eventItems.length ? eventItems : [{ label: '  No events scheduled today', enabled: false }]),
+      { type: 'separator' },
+      { label: '📋 Open Dashboard', click: () => { if (mainWindow && !mainWindow.isDestroyed()) { mainWindow.show(); mainWindow.focus(); } } },
+      isLunchModeActive()
+        ? { label: '👋 Back from Lunch (Resume)', click: () => { endLunchMode(false); updateTrayMenu(); } }
+        : { label: '🍱 Go for Lunch (45m)', click: () => { startLunchMode(45); updateTrayMenu(); } },
+      { label: '🪟 Restore Workspace Windows', click: async () => { await restoreWorkspaceWindows(); if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('workspace-status-changed'); } },
+      { label: '🗗 Minimize All Windows', click: async () => { await minimizeAllWindows(); if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('workspace-status-changed'); } },
+      { label: '💧 Test Water Break Now', click: () => testReminder('water_break') },
+      { type: 'separator' },
+      { label: '❌ Quit', click: () => { isQuitting = true; app.quit(); } }
+    ]);
+
+    tray.setContextMenu(contextMenu);
+  } catch (err) {
+    console.error('Tray menu update error:', err);
+  }
+}
+
+function testReminder(type) {
+  const reminders = getAllReminders();
+  const r = reminders.find(r => r.type === type) || reminders[0];
+  if (r) handleReminderOverlay(r);
+}
+
+// ─── Reminder Overlay ──────────────────────────────────────────────────────
+async function handleReminderOverlay(reminder) {
+  try {
+    if (reminder.action === 'minimize_all') {
+      await minimizeAllWindows();
+    }
+    // Phase 5: read user's chosen overlay theme
+    const overlayTheme = getSetting('overlay_theme') || 'default';
+    await showReminderOverlay(mainWindow, reminder, overlayTheme);
+  } catch (err) {
+    console.error('Overlay error:', err);
+  }
+}
+
+// ─── IPC Handlers ──────────────────────────────────────────────────────────
+
+// Window controls
+ipcMain.on('window-minimize', () => {
+  if (mainWindow) mainWindow.minimize();
+});
+ipcMain.on('window-maximize', () => {
+  if (!mainWindow) return;
+  if (mainWindow.isMaximized()) mainWindow.unmaximize();
+  else mainWindow.maximize();
+});
+ipcMain.on('window-close', () => {
+  const minimizeToTray = getSetting('minimize_to_tray') !== '0';
+  if (minimizeToTray) {
+    mainWindow.hide();
+  } else {
+    isQuitting = true;
+    app.quit();
+  }
+});
+
+// Reminders CRUD
+ipcMain.handle('get-reminders', () => {
+  const reminders = getAllReminders();
+  const schedulerStatus = getSchedulerStatus();
+  return reminders.map(r => {
+    const sch = schedulerStatus.find(s => s.id === r.id);
+    const nextFire = sch ? sch.nextFire : (r.active ? getNextFireTime(r) : null);
+    return { ...r, nextFire: nextFire ? nextFire.toISOString() : null };
+  });
+});
+
+ipcMain.handle('create-reminder', (_, data) => {
+  try {
+    const r = createReminder(data);
+    if (r) {
+      try { scheduleReminder(r); } catch (e) { console.error('Schedule error:', e); }
+      try { updateTrayMenu(); } catch (e) { console.error('Tray error:', e); }
+    }
+    return r;
+  } catch (err) {
+    console.error('create-reminder error:', err);
+    throw err;
+  }
+});
+
+ipcMain.handle('update-reminder', (_, { id, data }) => {
+  try {
+    const numId = Number(id);
+    const r = updateReminder(numId, data);
+    if (r) {
+      try { restartReminder(r); } catch (e) { console.error('Restart reminder error:', e); }
+      try { updateTrayMenu(); } catch (e) { console.error('Tray update error:', e); }
+    }
+    return r;
+  } catch (err) {
+    console.error('update-reminder error:', err);
+    throw err;
+  }
+});
+
+ipcMain.handle('delete-reminder', (_, id) => {
+  cancelReminder(Number(id));
+  const result = deleteReminder(Number(id));
+  updateTrayMenu();
+  return result;
+});
+
+ipcMain.handle('toggle-reminder', (_, id) => {
+  const r = toggleReminder(Number(id));
+  if (r) restartReminder(r);
+  updateTrayMenu();
+  return r;
+});
+
+// ─── Events & Calendar IPC ────────────────────────────────────────
+ipcMain.handle('get-events', () => getAllEvents());
+ipcMain.handle('get-events-for-date', (_, dateStr) => getEventsForDate(dateStr));
+ipcMain.handle('get-today-events', () => getTodayEvents());
+ipcMain.handle('get-upcoming-events', (_, limit) => getUpcomingEvents(limit || 6));
+
+ipcMain.handle('create-event', (_, data) => {
+  try {
+    const ev = createEvent(data);
+    if (ev) {
+      scheduleEventReminder(ev);
+      updateTrayMenu();
+    }
+    return ev;
+  } catch (err) {
+    console.error('create-event error:', err);
+    throw err;
+  }
+});
+
+ipcMain.handle('update-event', (_, { id, data }) => {
+  try {
+    const ev = updateEvent(Number(id), data);
+    if (ev) {
+      cancelEventReminder(ev.id);
+      scheduleEventReminder(ev);
+      updateTrayMenu();
+    }
+    return ev;
+  } catch (err) {
+    console.error('update-event error:', err);
+    throw err;
+  }
+});
+
+ipcMain.handle('delete-event', (_, id) => {
+  try {
+    try { cancelEventReminder(Number(id)); } catch (e) {}
+    const res = deleteEvent(Number(id));
+    try { updateTrayMenu(); } catch (e) {}
+    return res;
+  } catch (err) {
+    console.error('delete-event error:', err);
+    throw err;
+  }
+});
+
+ipcMain.handle('toggle-event-completed', (_, id) => {
+  try {
+    const numId = Number(id);
+    const ev = toggleEventCompleted(numId);
+    if (ev) {
+      try {
+        if (ev.is_completed) cancelEventReminder(ev.id);
+        else scheduleEventReminder(ev);
+      } catch (timerErr) {
+        console.warn('Reminder timer update warning:', timerErr);
+      }
+      try {
+        updateTrayMenu();
+      } catch (trayErr) {
+        console.warn('Tray update warning:', trayErr);
+      }
+    }
+    return ev;
+  } catch (err) {
+    console.error('toggle-event-completed error in main process:', err);
+    throw err;
+  }
+});
+
+ipcMain.handle('open-external-url', (_, url) => {
+  if (url && (url.startsWith('http://') || url.startsWith('https://'))) {
+    shell.openExternal(url);
+    return true;
+  }
+  return false;
+});
+
+// Activity Logs & Reports
+ipcMain.handle('get-logs', () => getRecentLogs(50));
+ipcMain.handle('get-weekly-report', () => getWeeklyReport());
+
+// Settings
+ipcMain.handle('get-setting', (_, key) => getSetting(key));
+ipcMain.handle('set-setting', (_, { key, value }) => { setSetting(key, value); return true; });
+
+// Windows Startup Setting
+ipcMain.handle('get-startup', () => {
+  const settings = app.getLoginItemSettings();
+  return settings.openAtLogin;
+});
+
+ipcMain.handle('set-startup', (_, enabled) => {
+  app.setLoginItemSettings({
+    openAtLogin: !!enabled,
+    path: process.execPath
+  });
+  setSetting('startup_with_windows', enabled ? '1' : '0');
+  return !!enabled;
+});
+
+// Displays info for multi-monitor support
+ipcMain.handle('get-displays', () => {
+  const all = screen.getAllDisplays();
+  const primary = screen.getPrimaryDisplay();
+  return all.map((d, index) => ({
+    id: String(d.id),
+    name: `Display ${index + 1} (${d.size.width}x${d.size.height})` + (d.id === primary.id ? ' [Primary]' : ''),
+    isPrimary: d.id === primary.id,
+    bounds: d.bounds
+  }));
+});
+
+// File dialogs
+ipcMain.handle('browse-sound-file', async () => {
+  const res = await dialog.showOpenDialog(mainWindow, {
+    title: 'Select Custom Sound File',
+    filters: [
+      { name: 'Audio Files', extensions: ['mp3', 'wav', 'ogg', 'aac'] }
+    ],
+    properties: ['openFile']
+  });
+  if (!res.canceled && res.filePaths.length > 0) {
+    return res.filePaths[0];
+  }
+  return null;
+});
+
+// Export & Import
+ipcMain.handle('export-reminders-file', async () => {
+  const data = exportData();
+  const res = await dialog.showSaveDialog(mainWindow, {
+    title: 'Export Scheduler Bot Data',
+    defaultPath: 'scheduler-bot-backup.json',
+    filters: [{ name: 'JSON Files', extensions: ['json'] }]
+  });
+  if (!res.canceled && res.filePath) {
+    fs.writeFileSync(res.filePath, JSON.stringify(data, null, 2), 'utf-8');
+    return { success: true, path: res.filePath };
+  }
+  return { success: false };
+});
+
+ipcMain.handle('import-reminders-file', async (_, { overwrite }) => {
+  const res = await dialog.showOpenDialog(mainWindow, {
+    title: 'Import Scheduler Bot Data',
+    filters: [{ name: 'JSON Files', extensions: ['json'] }],
+    properties: ['openFile']
+  });
+  if (!res.canceled && res.filePaths.length > 0) {
+    const raw = fs.readFileSync(res.filePaths[0], 'utf-8');
+    const parsed = JSON.parse(raw);
+    const result = importData(parsed, overwrite);
+    startAllSchedulers();
+    updateTrayMenu();
+    return result;
+  }
+  return { success: false, count: 0 };
+});
+
+// Team sharing templates
+ipcMain.handle('get-team-templates', () => getTeamTemplates());
+
+ipcMain.handle('apply-team-template', (_, { templateId, overwrite }) => {
+  const res = applyTeamTemplate(templateId, overwrite);
+  startAllSchedulers();
+  updateTrayMenu();
+  return res;
+});
+
+// System actions (manual)
+ipcMain.handle('action-minimize-all', async () => { await minimizeAllWindows(); return true; });
+ipcMain.handle('action-lock-screen', async () => { await lockScreen(); return true; });
+
+// Workspace Memory (Phase 4)
+ipcMain.handle('restore-workspace', async () => {
+  const ok = await restoreWorkspaceWindows();
+  return { success: ok, status: getWorkspaceStatus() };
+});
+ipcMain.handle('minimize-workspace', async () => {
+  const ok = await minimizeAllWindows();
+  return { success: ok, status: getWorkspaceStatus() };
+});
+ipcMain.handle('get-workspace-status', () => {
+  return getWorkspaceStatus();
+});
+
+// Phase 7 Lunch & Away-from-Desk Mode IPC
+ipcMain.handle('start-lunch-mode', (_, duration) => {
+  const status = startLunchMode(duration);
+  updateTrayMenu();
+  return status;
+});
+ipcMain.handle('stop-lunch-mode', () => {
+  const status = endLunchMode(false);
+  updateTrayMenu();
+  return status;
+});
+ipcMain.handle('get-lunch-status', () => {
+  return getLunchStatus();
+});
+
+// Overlay response
+ipcMain.on('overlay-dismiss', async (_, { action, reminderId }) => {
+  closeAllOverlays();
+
+  // Phase 4 Smart Multi-Window Restoration
+  const autoRestore = getSetting('auto_restore_windows') !== '0';
+  const shouldRestore = action === 'completed-restore' || (action === 'completed' && autoRestore && getWorkspaceStatus().hasSnapshot);
+
+  if (shouldRestore) {
+    try {
+      await restoreWorkspaceWindows();
+    } catch (err) {
+      console.error('Workspace restoration error on overlay dismiss:', err);
+    }
+  }
+
+  if (String(reminderId).startsWith('ev-')) {
+    // Event reminder dismissal
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('workspace-status-changed');
+    }
+    return;
+  }
+  if (action.startsWith('snooze')) {
+    const mins = parseInt(action.replace('snooze', '')) || 5;
+    snoozeReminder(Number(reminderId), mins);
+    updateLastLogStatus(Number(reminderId), 'snoozed');
+  } else if (action === 'completed' || action === 'completed-restore') {
+    updateLastLogStatus(Number(reminderId), 'completed');
+  } else {
+    updateLastLogStatus(Number(reminderId), 'dismissed');
+  }
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.webContents.send('overlay-dismissed', { action, reminderId, restored: shouldRestore });
+    mainWindow.webContents.send('workspace-status-changed');
+  }
+});
+
+// Test reminder
+ipcMain.handle('test-reminder', (_, reminderId) => {
+  const r = getReminderById(Number(reminderId));
+  if (r) handleReminderOverlay(r);
+  return true;
+});
+
+// Voice Assistant IPC (Phase 6 Offline Voice)
+ipcMain.handle('process-voice-command', async (_, transcript) => {
+  try {
+    const result = await processVoiceCommand(transcript);
+    if (result.action === 'trigger-break') {
+      const reminders = getAllReminders();
+      const r = reminders.find(rem => rem.type === 'water_break') || reminders[0];
+      if (r) handleReminderOverlay(r);
+    } else if (result.action === 'start-lunch') {
+      startLunchMode(result.duration || 45);
+      updateTrayMenu();
+    } else if (result.action === 'stop-lunch') {
+      endLunchMode(false);
+      updateTrayMenu();
+    } else if (result.action === 'set-theme' && result.theme) {
+      setSetting('theme', result.theme);
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        mainWindow.webContents.send('theme-changed', result.theme);
+      }
+    } else if (result.action === 'set-overlay-theme' && result.theme) {
+      setSetting('overlay_theme', result.theme);
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        mainWindow.webContents.send('overlay-theme-changed', result.theme);
+      }
+    } else if (result.action === 'event-created') {
+      updateTrayMenu();
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        mainWindow.webContents.send('events-updated');
+      }
+    }
+    return result;
+  } catch (err) {
+    console.error('Voice command error:', err);
+    return { success: false, reply: 'An error occurred while executing the voice command.', error: err.message };
+  }
+});
+
+// Scheduler status
+ipcMain.handle('get-scheduler-status', () => {
+  return getSchedulerStatus().map(s => ({
+    id: s.id,
+    nextFire: s.nextFire ? s.nextFire.toISOString() : null
+  }));
+});

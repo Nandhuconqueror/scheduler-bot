@@ -1,0 +1,1866 @@
+/* ═══════════════════════════════════════════════════════════════
+   Scheduler Bot — Phase 3 Pro Application Logic (app.js)
+   ═══════════════════════════════════════════════════════════════ */
+'use strict';
+
+const { ipcRenderer } = require('electron');
+
+// ─── Global State ──────────────────────────────────────────────────
+const State = {
+  reminders: [],
+  events: [],
+  logs: [],
+  currentFilter: 'all',
+  searchQuery: '',
+  editingId: null,
+  editingEventId: null,
+  selectedDays: [1, 2, 3, 4, 5],
+  theme: 'dark',
+  displays: [],
+
+  // Calendar State
+  calendarDate: new Date(), // current viewing month/year
+  selectedCalendarDate: null, // YYYY-MM-DD
+  eventFilter: 'all'
+};
+
+// ─── Audio Synthesizer (Zero-dependency Web Audio API) ─────────────
+const AudioPlayer = {
+  ctx: null,
+
+  getContext() {
+    if (!this.ctx) {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (AudioCtx) this.ctx = new AudioCtx();
+    }
+    return this.ctx;
+  },
+
+  play(type = 'chime', customPath = '') {
+    if (type === 'custom' && customPath) {
+      try {
+        const audio = new Audio(customPath);
+        audio.play().catch(e => console.warn('Custom audio playback failed:', e));
+        return;
+      } catch (e) {
+        console.warn('Custom audio error:', e);
+      }
+    }
+
+    const ctx = this.getContext();
+    if (!ctx) return;
+    if (ctx.state === 'suspended') {
+      ctx.resume();
+    }
+
+    if (type === 'bell') {
+      this.playHarmonic(ctx, 440, 2.5);
+    } else if (type === 'zen') {
+      this.playHarmonic(ctx, 330, 3.2);
+    } else if (type === 'gentle') {
+      this.playTone(ctx, 523.25, 0.15, 0);
+      this.playTone(ctx, 659.25, 0.3, 0.2);
+    } else {
+      // Default: 'chime' (ascending C5 - E5 - G5)
+      this.playTone(ctx, 523.25, 0.2, 0);
+      this.playTone(ctx, 659.25, 0.2, 0.22);
+      this.playTone(ctx, 783.99, 0.6, 0.44);
+    }
+  },
+
+  playTone(ctx, freq, duration, delay) {
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(freq, ctx.currentTime + delay);
+
+    gain.gain.setValueAtTime(0.001, ctx.currentTime + delay);
+    gain.gain.exponentialRampToValueAtTime(0.3, ctx.currentTime + delay + 0.05);
+    gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + delay + duration);
+
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(ctx.currentTime + delay);
+    osc.stop(ctx.currentTime + delay + duration);
+  },
+
+  playHarmonic(ctx, freq, duration) {
+    [1, 2, 3].forEach(mult => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq * mult, ctx.currentTime);
+      gain.gain.setValueAtTime(0.2 / mult, ctx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + duration);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start();
+      osc.stop(ctx.currentTime + duration);
+    });
+  }
+};
+
+// ─── Main Application Object ───────────────────────────────────────
+const App = {
+
+  // ── Helper: Local Date YYYY-MM-DD ───────────────────────────────
+  getLocalDateStr(d = new Date()) {
+    const year = d.getFullYear();
+    const month = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    return `${year}-${month}-${day}`;
+  },
+
+  // ── Initialization ───────────────────────────────────────────────
+  async init() {
+    State.selectedCalendarDate = this.getLocalDateStr();
+    this.bindWindowControls();
+    this.bindNavigation();
+    this.bindFilterButtons();
+    this.bindSoundFileSelect();
+    this.startClock();
+
+    await this.loadTheme();
+    await this.loadStartupSetting();
+    await this.loadDisplays();
+    await this.loadOverlayThemeSetting();
+    await this.loadReminders();
+    await this.loadEvents();
+
+    this.renderDashboard();
+    await this.updateWorkspaceStatusUI();
+    await this.loadLunchStatus();
+    this.listenForEvents();
+
+    // Refresh dashboard stats every 30s
+    setInterval(() => this.refreshCounts(), 30000);
+  },
+
+  // ── Theme Management (Dark & Light) ──────────────────────────────
+  async loadTheme() {
+    try {
+      const savedTheme = await ipcRenderer.invoke('get-setting', 'theme');
+      this.setTheme(savedTheme === 'light' ? 'light' : 'dark', false);
+    } catch (e) {
+      this.setTheme('dark', false);
+    }
+  },
+
+  async setTheme(theme, save = true) {
+    State.theme = theme;
+    document.body.classList.remove('theme-dark', 'theme-light');
+    document.body.classList.add(`theme-${theme}`);
+
+    const themeToggleBtn = document.getElementById('btn-theme-toggle');
+    if (themeToggleBtn) {
+      themeToggleBtn.textContent = theme === 'light' ? '☀️' : '🌙';
+      themeToggleBtn.title = theme === 'light' ? 'Switch to Dark Mode' : 'Switch to Light Mode';
+    }
+
+    const darkPill = document.getElementById('theme-dark-btn');
+    const lightPill = document.getElementById('theme-light-btn');
+    if (darkPill && lightPill) {
+      darkPill.classList.toggle('active', theme === 'dark');
+      lightPill.classList.toggle('active', theme === 'light');
+    }
+
+    if (save) {
+      await ipcRenderer.invoke('set-setting', { key: 'theme', value: theme });
+      this.toast(`Theme switched to ${theme} mode`, 'info');
+    }
+  },
+
+  toggleTheme() {
+    const nextTheme = State.theme === 'dark' ? 'light' : 'dark';
+    this.setTheme(nextTheme, true);
+  },
+
+  // ── Windows Controls ─────────────────────────────────────────────
+  bindWindowControls() {
+    document.getElementById('btn-minimize')?.addEventListener('click', () => ipcRenderer.send('window-minimize'));
+    document.getElementById('btn-maximize')?.addEventListener('click', () => ipcRenderer.send('window-maximize'));
+    document.getElementById('btn-close')?.addEventListener('click', () => ipcRenderer.send('window-close'));
+    document.getElementById('btn-theme-toggle')?.addEventListener('click', () => this.toggleTheme());
+  },
+
+  // ── Navigation ───────────────────────────────────────────────────
+  bindNavigation() {
+    document.querySelectorAll('.nav-item').forEach(btn => {
+      btn.addEventListener('click', () => {
+        this.showPage(btn.dataset.page);
+      });
+    });
+  },
+
+  showPage(page) {
+    document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+    document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
+
+    const pageEl = document.getElementById(`page-${page}`);
+    if (pageEl) pageEl.classList.add('active');
+
+    const navEl = document.querySelector(`.nav-item[data-page="${page}"]`);
+    if (navEl) navEl.classList.add('active');
+
+    if (page === 'dashboard') this.renderDashboard();
+    if (page === 'calendar') this.renderCalendarView();
+    if (page === 'reminders') this.renderRemindersList();
+    if (page === 'reports') this.loadWeeklyReports();
+    if (page === 'team') this.loadTeamTemplates();
+    if (page === 'logs') this.loadLogs();
+    if (page === 'settings') this.loadSettingsPage();
+  },
+
+  // ── Clock ────────────────────────────────────────────────────────
+  startClock() {
+    const update = () => {
+      const now = new Date();
+      const el = document.getElementById('current-datetime');
+      if (el) {
+        el.textContent = now.toLocaleDateString('en-IN', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })
+          + '  —  ' + now.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+      }
+    };
+    update();
+    setInterval(update, 1000);
+  },
+
+  // ── Displays Setup ───────────────────────────────────────────────
+  async loadDisplays() {
+    try {
+      State.displays = await ipcRenderer.invoke('get-displays');
+      const select = document.getElementById('f-display-target');
+      if (select && State.displays && State.displays.length > 1) {
+        select.innerHTML = '<option value="all">🖥 All Connected Monitors (' + State.displays.length + ' Displays)</option>';
+        State.displays.forEach(d => {
+          select.innerHTML += `<option value="${d.id}">${d.name}</option>`;
+        });
+      }
+    } catch (e) {
+      console.warn('Displays error:', e);
+    }
+  },
+
+  // ── Windows Startup ──────────────────────────────────────────────
+  async loadStartupSetting() {
+    try {
+      const enabled = await ipcRenderer.invoke('get-startup');
+      const toggle = document.getElementById('setting-startup');
+      if (toggle) toggle.checked = !!enabled;
+    } catch (e) {
+      console.warn('Startup setting error:', e);
+    }
+  },
+
+  // ── Overlay Theme (Phase 5) ──────────────────────────────────────
+  async loadOverlayThemeSetting() {
+    try {
+      const saved = await ipcRenderer.invoke('get-setting', 'overlay_theme') || 'default';
+      const select = document.getElementById('setting-overlay-theme');
+      if (select) select.value = saved;
+      this._highlightThemeCard(saved);
+
+      const companyName = await ipcRenderer.invoke('get-setting', 'company_name') || 'Scheduler Bot';
+      const nameInput = document.getElementById('setting-company-name');
+      if (nameInput) nameInput.value = companyName;
+      const aboutName = document.getElementById('about-company-name');
+      if (aboutName) aboutName.textContent = companyName;
+    } catch (e) {
+      console.warn('Overlay theme setting error:', e);
+    }
+  },
+
+  async setOverlayTheme(themeKey) {
+    await ipcRenderer.invoke('set-setting', { key: 'overlay_theme', value: themeKey });
+    const select = document.getElementById('setting-overlay-theme');
+    if (select) select.value = themeKey;
+    this._highlightThemeCard(themeKey);
+    const names = { default: 'Default Dark Blue', minimal: 'Minimal', 'space-explorer': 'Space Explorer', 'zen-garden': 'Zen Garden', 'neon-arcade': 'Neon Arcade', 'forest-walk': 'Forest Walk' };
+    this.toast(`🎨 Overlay theme set to "${names[themeKey] || themeKey}"`, 'success');
+  },
+
+  _highlightThemeCard(themeKey) {
+    document.querySelectorAll('.overlay-theme-card').forEach(card => {
+      card.classList.toggle('active', card.dataset.theme === themeKey);
+    });
+  },
+
+  async previewOverlayTheme() {
+    const r = State.reminders[0] || { id: 0, name: '💧 Water Break', description: 'Preview of your chosen overlay theme!', category: 'Health', tags: 'preview', action: 'notify', sound_enabled: 1, sound_file: 'chime' };
+    this.toast('Launching overlay preview...', 'info');
+    await ipcRenderer.invoke('test-reminder', r.id || 0);
+  },
+
+  async toggleStartup(enabled) {
+    try {
+      await ipcRenderer.invoke('set-startup', enabled);
+      this.toast(`Run at startup ${enabled ? 'enabled' : 'disabled'}`, 'success');
+    } catch (e) {
+      this.toast('Could not update startup setting', 'error');
+    }
+  },
+
+  // ── Sound File Selection ─────────────────────────────────────────
+  bindSoundFileSelect() {
+    const select = document.getElementById('f-sound-file');
+    const browseBtn = document.getElementById('btn-browse-sound');
+    const customLabel = document.getElementById('custom-sound-label');
+
+    if (select && browseBtn) {
+      select.addEventListener('change', () => {
+        if (select.value === 'custom') {
+          browseBtn.style.display = 'inline-flex';
+          if (customLabel) customLabel.style.display = 'block';
+        } else {
+          browseBtn.style.display = 'none';
+          if (customLabel) customLabel.style.display = 'none';
+        }
+      });
+    }
+  },
+
+  async browseCustomSound() {
+    try {
+      const filePath = await ipcRenderer.invoke('browse-sound-file');
+      if (filePath) {
+        document.getElementById('f-custom-sound-path').value = filePath;
+        const label = document.getElementById('custom-sound-label');
+        if (label) {
+          label.textContent = 'Selected: ' + filePath.split('\\').pop();
+          label.style.display = 'block';
+        }
+        this.toast('Custom audio file selected!', 'info');
+      }
+    } catch (e) {
+      this.toast('Failed to select file', 'error');
+    }
+  },
+
+  testSound(soundType) {
+    const customPath = document.getElementById('f-custom-sound-path')?.value || '';
+    AudioPlayer.play(soundType, customPath);
+    this.toast(`Playing ${soundType} tone...`, 'info');
+  },
+
+  // ── Reminders & Events Data ──────────────────────────────────────
+  async loadReminders() {
+    try {
+      State.reminders = await ipcRenderer.invoke('get-reminders');
+    } catch (e) {
+      console.error('Error loading reminders:', e);
+      State.reminders = [];
+    }
+    this.updateBadge();
+  },
+
+  async loadEvents() {
+    try {
+      State.events = await ipcRenderer.invoke('get-events');
+      const todayStr = new Date().toISOString().split('T')[0];
+      const todayCount = State.events.filter(e => e.event_date === todayStr && !e.is_completed).length;
+      const badge = document.getElementById('badge-events');
+      if (badge) {
+        badge.textContent = todayCount;
+        badge.style.display = todayCount > 0 ? '' : 'none';
+      }
+    } catch (e) {
+      console.error('Error loading events:', e);
+      State.events = [];
+    }
+  },
+
+  updateBadge() {
+    const active = State.reminders.filter(r => r.active).length;
+    const badge = document.getElementById('badge-active');
+    if (badge) {
+      badge.textContent = active;
+      badge.style.display = active > 0 ? '' : 'none';
+    }
+  },
+
+  async refreshCounts() {
+    await this.loadReminders();
+    await this.loadEvents();
+    this.updateDashboardStats();
+  },
+
+  // ── Dashboard ────────────────────────────────────────────────────
+  renderDashboard() {
+    this.updateDashboardStats();
+    this.renderDashboardEvents();
+    this.renderDashboardCards();
+    this.renderUpcoming();
+  },
+
+  updateDashboardStats() {
+    const total = State.reminders.length;
+    const active = State.reminders.filter(r => r.active).length;
+
+    document.getElementById('stat-total').textContent = total;
+    document.getElementById('active-count-label').textContent = `${active} active`;
+    document.getElementById('badge-active').textContent = active;
+
+    const todayStr = new Date().toISOString().split('T')[0];
+    const todayEvents = State.events.filter(e => e.event_date === todayStr);
+    document.getElementById('stat-events-today').textContent = todayEvents.length;
+
+    const upcoming = State.reminders
+      .filter(r => r.active && r.nextFire)
+      .sort((a, b) => new Date(a.nextFire) - new Date(b.nextFire));
+
+    if (upcoming.length > 0) {
+      const next = new Date(upcoming[0].nextFire);
+      document.getElementById('stat-next').textContent = next.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' });
+    } else {
+      document.getElementById('stat-next').textContent = '--:--';
+    }
+
+    ipcRenderer.invoke('get-logs').then(logs => {
+      const today = new Date().toDateString();
+      const todayCount = logs.filter(l => new Date(l.triggered_at).toDateString() === today).length;
+      document.getElementById('stat-today').textContent = todayCount;
+    }).catch(() => {});
+  },
+
+  renderDashboardEvents() {
+    const container = document.getElementById('dashboard-events-list');
+    if (!container) return;
+
+    const todayStr = new Date().toISOString().split('T')[0];
+    const todayEvents = State.events
+      .filter(e => e.event_date === todayStr)
+      .sort((a, b) => a.start_time.localeCompare(b.start_time));
+
+    if (todayEvents.length === 0) {
+      container.innerHTML = `
+        <div class="empty-state" style="grid-column:1/-1; padding:24px;">
+          No events scheduled for today. Click <strong>"+ Add Event"</strong> above to schedule a meeting!
+        </div>
+      `;
+      return;
+    }
+
+    container.innerHTML = todayEvents.map(ev => {
+      const typeClass = `type-${ev.event_type.split(' ')[0]}`;
+      const completedClass = ev.is_completed ? 'completed' : '';
+      const meetBtn = ev.meeting_link
+        ? `<button class="btn-meet" onclick="App.openMeetingLink('${this.escHtml(ev.meeting_link)}')">🔗 Join Meeting</button>`
+        : '';
+
+      return `
+        <div class="event-card ${completedClass} animate-in">
+          <div class="event-header">
+            <span class="event-type-badge ${typeClass}">${this.escHtml(ev.event_type)}</span>
+            <span class="event-time-badge">⏰ ${ev.start_time}${ev.end_time ? ' – ' + ev.end_time : ''}</span>
+          </div>
+          <div class="event-title">${this.escHtml(ev.title)}</div>
+          <div class="event-desc">${this.escHtml(ev.description || 'No notes provided')}</div>
+          <div class="event-footer">
+            <div class="event-reminder-info">🔔 ${ev.reminder_offset}m before</div>
+            <div class="event-actions">
+              ${meetBtn}
+              <button class="btn-icon" title="Toggle Done" onclick="App.toggleEventCompleted(${ev.id})">${ev.is_completed ? '↩' : '✓'}</button>
+              <button class="btn-icon" title="Edit" onclick="App.openEventModal(${ev.id})">✏️</button>
+            </div>
+          </div>
+        </div>
+      `;
+    }).join('');
+  },
+
+  renderDashboardCards() {
+    const container = document.getElementById('dashboard-reminders');
+    if (!container) return;
+    const active = State.reminders.filter(r => r.active);
+
+    if (active.length === 0) {
+      container.innerHTML = '<div class="empty-state" style="grid-column:1/-1">No active routines yet. Click "+ New Reminder" to get started!</div>';
+      return;
+    }
+
+    container.innerHTML = active.map(r => {
+      const nextFire = r.nextFire ? new Date(r.nextFire).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }) : '—';
+      const cat = r.category || 'Health';
+      const actionLabel = this.getActionLabel(r.action);
+      return `<div class="reminder-card animate-in">
+        <div class="rc-header">
+          <span class="rc-name">${this.escHtml(r.name)}</span>
+          <span class="cat-pill cat-${cat}">${cat}</span>
+        </div>
+        <div class="rc-desc">${this.escHtml(r.description || '—')}</div>
+        <div class="rc-meta">
+          <span class="rc-meta-item">🔄 Every ${r.interval_minutes}m</span>
+          <span class="rc-meta-item">⏰ ${r.start_time}–${r.end_time}</span>
+          <span class="rc-meta-item">${actionLabel}</span>
+          <span class="rc-meta-item" style="color:var(--green)">▶ ${nextFire}</span>
+        </div>
+      </div>`;
+    }).join('');
+  },
+
+  renderUpcoming() {
+    const container = document.getElementById('upcoming-list');
+    if (!container) return;
+
+    const now = new Date();
+    const upcoming = State.reminders
+      .filter(r => r.active && r.nextFire && new Date(r.nextFire) > now)
+      .sort((a, b) => new Date(a.nextFire) - new Date(b.nextFire))
+      .slice(0, 8);
+
+    if (upcoming.length === 0) {
+      container.innerHTML = '<div class="empty-state" style="padding:20px">No more scheduled breaks for today</div>';
+      return;
+    }
+
+    container.innerHTML = upcoming.map(r => {
+      const t = new Date(r.nextFire).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' });
+      const cat = r.category || 'General';
+      return `<div class="upcoming-item animate-in">
+        <span class="upcoming-time">${t}</span>
+        <span class="upcoming-name">${this.escHtml(r.name)}</span>
+        <span class="cat-pill cat-${cat}">${cat}</span>
+        <span class="upcoming-action">${this.getActionLabel(r.action)}</span>
+      </div>`;
+    }).join('');
+  },
+
+  // ─── Interactive Calendar Module (Phase 3) ──────────────────────
+  renderCalendarView() {
+    if (!State.selectedCalendarDate) {
+      State.selectedCalendarDate = this.getLocalDateStr();
+    }
+    this.renderCalendarGrid();
+    this.renderAgendaForDate(State.selectedCalendarDate);
+    this.renderAllEventsList();
+  },
+
+  renderCalendarGrid() {
+    const container = document.getElementById('calendar-days-grid');
+    const title = document.getElementById('cal-month-title');
+    if (!container || !title) return;
+
+    const year = State.calendarDate.getFullYear();
+    const month = State.calendarDate.getMonth();
+
+    const monthNames = [
+      'January', 'February', 'March', 'April', 'May', 'June',
+      'July', 'August', 'September', 'October', 'November', 'December'
+    ];
+    title.textContent = `${monthNames[month]} ${year}`;
+
+    // First day of month & number of days
+    const firstDayIndex = new Date(year, month, 1).getDay();
+    const daysInMonth = new Date(year, month + 1, 0).getDate();
+    const daysInPrevMonth = new Date(year, month, 0).getDate();
+
+    const todayStr = this.getLocalDateStr();
+
+    let html = '';
+
+    // Prev month padding days
+    for (let i = firstDayIndex - 1; i >= 0; i--) {
+      const dayNum = daysInPrevMonth - i;
+      html += `<div class="cal-day-cell other-month"><span class="cal-day-num">${dayNum}</span></div>`;
+    }
+
+    // Current month days
+    for (let day = 1; day <= daysInMonth; day++) {
+      const mStr = String(month + 1).padStart(2, '0');
+      const dStr = String(day).padStart(2, '0');
+      const dateStr = `${year}-${mStr}-${dStr}`;
+
+      const isToday = (dateStr === todayStr) ? 'today is-today' : '';
+      const isSelected = (dateStr === State.selectedCalendarDate) ? 'selected is-selected' : '';
+
+      // Check for events on this date
+      const dateEvents = State.events.filter(e => e.event_date === dateStr);
+      let dotsHtml = '';
+      if (dateEvents.length > 0) {
+        dotsHtml = dateEvents.slice(0, 3).map(ev => {
+          const dotClass = ev.event_type === 'Meeting' ? 'dot-meeting' : 'dot-reminder';
+          return `<span class="cal-event-dot ${dotClass}" title="${this.escHtml(ev.title)}"></span>`;
+        }).join('');
+      }
+
+      const todayBadge = (dateStr === todayStr) ? '<span class="today-tag">TODAY</span>' : '';
+      const numClass = (dateStr === todayStr) ? 'cal-day-num today-pill' : 'cal-day-num';
+
+      html += `
+        <div class="cal-day-cell ${isToday} ${isSelected}" onclick="App.selectCalendarDate('${dateStr}')" data-date="${dateStr}" title="${dateStr === todayStr ? 'Today • ' : ''}${dateStr}">
+          <div class="cal-day-header">
+            <span class="${numClass}">${day}</span>
+            ${todayBadge}
+          </div>
+          <div class="cal-dots-row">${dotsHtml}</div>
+        </div>
+      `;
+    }
+
+    container.innerHTML = html;
+  },
+
+  selectCalendarDate(dateStr) {
+    State.selectedCalendarDate = dateStr;
+    this.renderCalendarGrid();
+    this.renderAgendaForDate(dateStr);
+  },
+
+  renderAgendaForDate(dateStr) {
+    const container = document.getElementById('agenda-list');
+    const headerTitle = document.getElementById('agenda-date-title');
+    const headerSub = document.getElementById('agenda-date-subtitle');
+    if (!container) return;
+
+    const dateObj = new Date(dateStr + 'T00:00:00');
+    const formattedDate = dateObj.toLocaleDateString('en-IN', { weekday: 'long', month: 'short', day: 'numeric', year: 'numeric' });
+    const isToday = (dateStr === this.getLocalDateStr());
+
+    if (headerTitle) {
+      headerTitle.innerHTML = `${formattedDate} ${isToday ? '<span class="today-tag" style="vertical-align:middle; margin-left:6px;">TODAY</span>' : ''}`;
+    }
+
+    const dateEvents = State.events
+      .filter(e => e.event_date === dateStr)
+      .sort((a, b) => a.start_time.localeCompare(b.start_time));
+
+    if (headerSub) {
+      headerSub.textContent = `${dateEvents.length} event${dateEvents.length === 1 ? '' : 's'} scheduled`;
+    }
+
+    if (dateEvents.length === 0) {
+      container.innerHTML = `
+        <div class="empty-state" style="padding:32px 16px;">
+          <div class="empty-state-icon">📅</div>
+          <div class="empty-state-title">No events scheduled for ${isToday ? 'today' : formattedDate}.</div>
+          <div style="margin-top:14px;">
+            <button class="btn-primary" style="font-size:12px; padding:6px 14px;" onclick="App.openEventModal(null, '${dateStr}')">
+              + Schedule Meeting on this Date
+            </button>
+          </div>
+        </div>
+      `;
+      return;
+    }
+
+    container.innerHTML = dateEvents.map(ev => {
+      const completedClass = ev.is_completed ? 'completed' : '';
+      const meetBtn = ev.meeting_link
+        ? `<button class="btn-meet" onclick="App.openMeetingLink('${this.escHtml(ev.meeting_link)}')">🔗 Join Meeting</button>`
+        : '';
+
+      return `
+        <div class="agenda-item ${completedClass} animate-in">
+          <input type="checkbox" class="agenda-check" ${ev.is_completed ? 'checked' : ''} onchange="App.toggleEventCompleted(${ev.id})" title="Mark complete" />
+          <div class="agenda-details">
+            <div class="agenda-time">⏰ ${ev.start_time}${ev.end_time ? ' – ' + ev.end_time : ''} • ${ev.event_type}</div>
+            <div class="agenda-title">${this.escHtml(ev.title)}</div>
+            ${ev.description ? `<div class="agenda-desc">${this.escHtml(ev.description)}</div>` : ''}
+            <div class="agenda-actions">
+              <span class="cat-pill cat-${ev.event_type}">${ev.reminder_offset === 0 ? 'At start time' : ev.reminder_offset + 'm reminder'}</span>
+              ${meetBtn}
+              <button class="btn-icon" title="Edit" style="width:26px; height:26px; font-size:11px;" onclick="App.openEventModal(${ev.id})">✏️</button>
+              <button class="btn-icon danger" title="Delete" style="width:26px; height:26px; font-size:11px;" onclick="App.deleteEvent(${ev.id})">🗑</button>
+            </div>
+          </div>
+        </div>
+      `;
+    }).join('');
+  },
+
+  // ── All Created Events List (Same Page Section) ───────────────────
+  setEventFilter(filter) {
+    State.eventFilter = filter;
+    document.querySelectorAll('[data-event-filter]').forEach(b => {
+      b.classList.toggle('active', b.dataset.eventFilter === filter);
+    });
+    this.renderAllEventsList();
+  },
+
+  renderAllEventsList() {
+    const container = document.getElementById('calendar-all-events-list');
+    const countBadge = document.getElementById('all-events-count-badge');
+    if (!container) return;
+
+    const todayStr = this.getLocalDateStr();
+    let events = [...State.events];
+
+    // Filter events
+    if (State.eventFilter === 'upcoming') {
+      events = events.filter(e => e.event_date >= todayStr && !e.is_completed);
+    } else if (State.eventFilter === 'today') {
+      events = events.filter(e => e.event_date === todayStr);
+    } else if (State.eventFilter === 'completed') {
+      events = events.filter(e => e.is_completed);
+    } else if (State.eventFilter !== 'all') {
+      events = events.filter(e => e.event_type === State.eventFilter);
+    }
+
+    // Sort by date then start_time
+    events.sort((a, b) => {
+      if (a.event_date !== b.event_date) return a.event_date.localeCompare(b.event_date);
+      return a.start_time.localeCompare(b.start_time);
+    });
+
+    if (countBadge) {
+      countBadge.textContent = `${events.length} event${events.length === 1 ? '' : 's'}`;
+    }
+
+    if (events.length === 0) {
+      container.innerHTML = `
+        <div class="empty-state" style="grid-column: 1 / -1; padding: 36px 16px;">
+          <div class="empty-state-icon">📅</div>
+          <div class="empty-state-title">No events match the selected filter "${State.eventFilter}".</div>
+          <div style="margin-top:14px;">
+            <button class="btn-primary" onclick="App.openEventModal(null, '${todayStr}')">+ Schedule New Event</button>
+          </div>
+        </div>
+      `;
+      return;
+    }
+
+    container.innerHTML = events.map(ev => {
+      const isToday = (ev.event_date === todayStr);
+      const isPast = (ev.event_date < todayStr);
+      const completedClass = ev.is_completed ? 'completed' : '';
+
+      let relTag = '';
+      if (isToday) {
+        relTag = '<span class="event-rel-tag rel-today">Today</span>';
+      } else if (isPast) {
+        relTag = '<span class="event-rel-tag rel-past">Past</span>';
+      } else {
+        const daysDiff = Math.ceil((new Date(ev.event_date + 'T00:00:00') - new Date(todayStr + 'T00:00:00')) / (1000 * 60 * 60 * 24));
+        relTag = daysDiff === 1
+          ? '<span class="event-rel-tag rel-tomorrow">Tomorrow</span>'
+          : `<span class="event-rel-tag">In ${daysDiff} days</span>`;
+      }
+
+      const meetBtn = ev.meeting_link
+        ? `<button class="btn-meet" onclick="App.openMeetingLink('${this.escHtml(ev.meeting_link)}')">🔗 Join Meeting</button>`
+        : '';
+
+      const formattedDate = new Date(ev.event_date + 'T00:00:00').toLocaleDateString('en-IN', {
+        weekday: 'short', month: 'short', day: 'numeric', year: 'numeric'
+      });
+
+      return `
+        <div class="all-event-card ${completedClass} ${isToday ? 'event-card-today' : ''} animate-in" onclick="App.onEventCardClick(event, ${ev.id}, '${ev.event_date}')" style="cursor:pointer;" title="Click card to view on calendar">
+          <div class="all-event-top">
+            <div class="all-event-badges">
+              <span class="cat-pill cat-${ev.event_type}">${ev.event_type}</span>
+              <span class="event-date-pill">📅 ${formattedDate}</span>
+              ${relTag}
+            </div>
+            <label class="all-event-check" title="Toggle completion" onclick="event.stopPropagation()">
+              <input type="checkbox" ${ev.is_completed ? 'checked' : ''} onchange="App.toggleEventCompleted(${ev.id})" />
+            </label>
+          </div>
+
+          <div class="all-event-body">
+            <h4 class="all-event-title">${this.escHtml(ev.title)}</h4>
+            ${ev.description ? `<p class="all-event-desc">${this.escHtml(ev.description)}</p>` : ''}
+            <div class="all-event-time">
+              <span>⏰ ${ev.start_time}${ev.end_time ? ' – ' + ev.end_time : ''}</span>
+              <span class="meta-dot">•</span>
+              <span>🔔 ${ev.reminder_offset === 0 ? 'At start time' : ev.reminder_offset + 'm before'}</span>
+            </div>
+          </div>
+
+          <div class="all-event-bottom">
+            <div class="all-event-left-actions">
+              ${meetBtn}
+              <button class="btn-secondary" style="font-size:11.5px; padding:4px 10px;" onclick="event.stopPropagation(); App.jumpToDate('${ev.event_date}')" title="Highlight this date on Calendar">
+                📅 Show on Calendar
+              </button>
+            </div>
+            <div class="all-event-right-actions">
+              <button class="btn-icon" title="Edit Event" style="width:28px; height:28px; font-size:12px;" onclick="event.stopPropagation(); App.openEventModal(${ev.id})">✏️</button>
+              <button class="btn-icon danger" title="Delete Event" style="width:28px; height:28px; font-size:12px;" onclick="event.stopPropagation(); App.deleteEvent(${ev.id})">🗑</button>
+            </div>
+          </div>
+        </div>
+      `;
+    }).join('');
+  },
+
+  jumpToDate(dateStr) {
+    if (!dateStr) return;
+    const parts = dateStr.split('-');
+    const year = parseInt(parts[0], 10);
+    const month = parseInt(parts[1], 10) - 1;
+    State.calendarDate = new Date(year, month, 1);
+    State.selectedCalendarDate = dateStr;
+    this.renderCalendarGrid();
+    this.renderAgendaForDate(dateStr);
+
+    const calCard = document.querySelector('.calendar-card');
+    if (calCard) {
+      calCard.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+    this.toast('📅 Jumped to date: ' + dateStr, 'info');
+  },
+
+  prevMonth() {
+    State.calendarDate.setMonth(State.calendarDate.getMonth() - 1);
+    this.renderCalendarGrid();
+  },
+
+  nextMonth() {
+    State.calendarDate.setMonth(State.calendarDate.getMonth() + 1);
+    this.renderCalendarGrid();
+  },
+
+  goToToday() {
+    const today = new Date();
+    State.calendarDate = today;
+    State.selectedCalendarDate = this.getLocalDateStr(today);
+    this.renderCalendarView();
+    this.toast('📅 Jumped to Today: ' + this.getLocalDateStr(today), 'info');
+  },
+
+  // ── Event Modal Management ───────────────────────────────────────
+  openEventModal(id = null, defaultDate = null) {
+    State.editingEventId = id !== null ? Number(id) : null;
+    const titleEl = document.getElementById('event-modal-title');
+    const form = document.getElementById('event-form');
+    if (!form) return;
+
+    if (State.editingEventId !== null) {
+      const ev = State.events.find(e => Number(e.id) === State.editingEventId);
+      if (!ev) return;
+      if (titleEl) titleEl.textContent = '✏️ Edit Event / Meeting';
+      document.getElementById('edit-event-id').value = String(ev.id);
+      document.getElementById('ev-title').value = ev.title || '';
+      document.getElementById('ev-description').value = ev.description || '';
+      document.getElementById('ev-date').value = ev.event_date || '';
+      document.getElementById('ev-start-time').value = ev.start_time || '10:00';
+      document.getElementById('ev-end-time').value = ev.end_time || '';
+      document.getElementById('ev-type').value = ev.event_type || 'Meeting';
+      document.getElementById('ev-link').value = ev.meeting_link || '';
+      document.getElementById('ev-reminder-offset').value = String(ev.reminder_offset || 15);
+      document.getElementById('ev-action').value = ev.action || 'notify';
+      document.getElementById('ev-sound').value = ev.sound_file || 'bell';
+    } else {
+      if (titleEl) titleEl.textContent = '📅 Schedule Event / Meeting';
+      form.reset();
+      document.getElementById('edit-event-id').value = '';
+      document.getElementById('ev-date').value = defaultDate || State.selectedCalendarDate || new Date().toISOString().split('T')[0];
+      document.getElementById('ev-start-time').value = '10:00';
+      document.getElementById('ev-end-time').value = '11:00';
+      document.getElementById('ev-type').value = 'Meeting';
+      document.getElementById('ev-reminder-offset').value = '15';
+      document.getElementById('ev-action').value = 'notify';
+      document.getElementById('ev-sound').value = 'bell';
+    }
+
+    document.getElementById('event-modal-overlay')?.classList.add('open');
+    setTimeout(() => document.getElementById('ev-title')?.focus(), 100);
+  },
+
+  closeEventModal() {
+    document.getElementById('event-modal-overlay')?.classList.remove('open');
+    State.editingEventId = null;
+  },
+
+  closeEventModalOuter(e) {
+    if (e.target === document.getElementById('event-modal-overlay')) {
+      this.closeEventModal();
+    }
+  },
+
+  async saveEvent() {
+    const title = document.getElementById('ev-title').value.trim();
+    const eventDate = document.getElementById('ev-date').value;
+    const startTime = document.getElementById('ev-start-time').value;
+
+    if (!title) { this.toast('Please enter an event title', 'error'); return; }
+    if (!eventDate) { this.toast('Please choose an event date', 'error'); return; }
+    if (!startTime) { this.toast('Please specify a start time', 'error'); return; }
+
+    const data = {
+      title,
+      description: document.getElementById('ev-description').value.trim(),
+      event_date: eventDate,
+      start_time: startTime,
+      end_time: document.getElementById('ev-end-time').value,
+      event_type: document.getElementById('ev-type').value || 'Meeting',
+      meeting_link: document.getElementById('ev-link').value.trim(),
+      reminder_offset: parseInt(document.getElementById('ev-reminder-offset').value) || 0,
+      action: document.getElementById('ev-action').value || 'notify',
+      sound_file: document.getElementById('ev-sound').value || 'bell'
+    };
+
+    try {
+      if (State.editingEventId !== null) {
+        await ipcRenderer.invoke('update-event', { id: State.editingEventId, data });
+        this.toast('Event updated successfully!', 'success');
+      } else {
+        await ipcRenderer.invoke('create-event', data);
+        this.toast('Event scheduled with smart reminder!', 'success');
+      }
+      this.closeEventModal();
+      await this.loadEvents();
+      this.renderCalendarView();
+      this.renderDashboard();
+    } catch (e) {
+      console.error('Save event error:', e);
+      this.toast('Failed to save event: ' + (e.message || e), 'error');
+    }
+  },
+
+  async deleteEvent(id) {
+    if (!confirm('Are you sure you want to delete this event?')) return;
+    try {
+      await ipcRenderer.invoke('delete-event', id);
+      this.toast('Event deleted', 'info');
+      await this.loadEvents();
+      this.renderCalendarView();
+      this.renderDashboard();
+    } catch (e) {
+      this.toast('Failed to delete event', 'error');
+    }
+  },
+
+  onEventCardClick(e, id, dateStr) {
+    if (e.target.closest('button') || e.target.closest('input') || e.target.closest('label') || e.target.closest('a')) {
+      return;
+    }
+    this.jumpToDate(dateStr);
+  },
+
+  async toggleEventCompleted(id) {
+    try {
+      const numId = Number(id);
+      const ev = await ipcRenderer.invoke('toggle-event-completed', numId);
+      await this.loadEvents();
+      this.renderCalendarView();
+      this.renderDashboard();
+      if (ev && ev.is_completed) {
+        this.toast('✅ Event marked as completed!', 'success');
+      } else {
+        this.toast('Event marked as pending', 'info');
+      }
+    } catch (e) {
+      console.error('toggleEventCompleted error:', e);
+      this.toast('Could not update status: ' + (e.message || e), 'error');
+    }
+  },
+
+  async openMeetingLink(url) {
+    if (!url) return;
+    const ok = await ipcRenderer.invoke('open-external-url', url);
+    if (ok) {
+      this.toast('Opening meeting link...', 'info');
+    } else {
+      this.toast('Invalid URL link format', 'error');
+    }
+  },
+
+  // ── Reminders List Page ──────────────────────────────────────────
+  bindFilterButtons() {
+    document.querySelectorAll('.filter-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.filter-btn').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        State.currentFilter = btn.dataset.filter;
+        this.renderRemindersList();
+      });
+    });
+  },
+
+  onSearchChange(query) {
+    State.searchQuery = (query || '').toLowerCase().trim();
+    this.renderRemindersList();
+  },
+
+  renderRemindersList() {
+    const container = document.getElementById('reminders-list');
+    if (!container) return;
+
+    let items = State.reminders;
+
+    // Filter by Category
+    if (State.currentFilter !== 'all') {
+      items = items.filter(r => (r.category || 'General').toLowerCase() === State.currentFilter.toLowerCase());
+    }
+
+    // Filter by Search query
+    if (State.searchQuery) {
+      items = items.filter(r =>
+        (r.name || '').toLowerCase().includes(State.searchQuery) ||
+        (r.description || '').toLowerCase().includes(State.searchQuery) ||
+        (r.category || '').toLowerCase().includes(State.searchQuery) ||
+        (r.tags || '').toLowerCase().includes(State.searchQuery)
+      );
+    }
+
+    if (items.length === 0) {
+      container.innerHTML = '<div class="empty-state">No matching reminders found.</div>';
+      return;
+    }
+
+    container.innerHTML = items.map(r => {
+      const nextFire = r.nextFire && r.active
+        ? `<span class="rr-next">▶ ${new Date(r.nextFire).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}</span>`
+        : '';
+      const inactiveClass = r.active ? '' : 'inactive';
+      const toggleIcon = r.active ? '⏸' : '▶';
+      const toggleTitle = r.active ? 'Pause Schedule' : 'Resume Schedule';
+      const daysStr = this.formatDays(r.days);
+      const actionLabel = this.getActionLabel(r.action);
+      const cat = r.category || 'General';
+      const tagsHtml = r.tags ? r.tags.split(',').filter(Boolean).map(t => `<span class="rr-tag">#${t.trim()}</span>`).join(' ') : '';
+      const soundDisplay = r.sound_file ? `🔊 ${r.sound_file}` : '🔊 chime';
+
+      return `<div class="reminder-row ${inactiveClass} animate-in" id="row-${r.id}">
+        <span class="rr-icon">${this.getCategoryEmoji(cat)}</span>
+        <div class="rr-info">
+          <div class="rr-title-line">
+            <span class="rr-name">${this.escHtml(r.name)}</span>
+            <span class="cat-pill cat-${cat}">${cat}</span>
+          </div>
+          <div class="rr-desc">${this.escHtml(r.description || 'No description')}</div>
+          <div class="rr-meta">
+            <span class="rr-tag">🔄 Every ${r.interval_minutes} min</span>
+            <span class="rr-tag">🕐 ${r.start_time} – ${r.end_time}</span>
+            <span class="rr-tag">${daysStr}</span>
+            <span class="rr-tag action-tag">${actionLabel}</span>
+            <span class="rr-tag">${soundDisplay}</span>
+            ${tagsHtml}
+            ${nextFire}
+          </div>
+        </div>
+        <div class="rr-controls">
+          <button class="btn-icon" title="Test Audio & Popup" onclick="App.testReminder(${r.id})">🧪</button>
+          <button class="btn-icon" title="${toggleTitle}" onclick="App.toggleReminder(${r.id})">${toggleIcon}</button>
+          <button class="btn-icon" title="Edit Routine" onclick="App.openReminderModal(${r.id})">✏️</button>
+          ${r.type !== 'water_break' ? `<button class="btn-icon danger" title="Delete" onclick="App.deleteReminder(${r.id})">🗑</button>` : ''}
+        </div>
+      </div>`;
+    }).join('');
+  },
+
+  // ── Weekly Schedule Reports ──────────────────────────────────────
+  async loadWeeklyReports() {
+    try {
+      const data = await ipcRenderer.invoke('get-weekly-report');
+      const { dailyStats, categoryBreakdown, summary } = data;
+
+      document.getElementById('rep-compliance').textContent = `${summary.complianceRate || 100}%`;
+      document.getElementById('rep-completed').textContent = summary.totalCompleted || 0;
+      document.getElementById('rep-snoozed').textContent = summary.totalSnoozed || 0;
+      document.getElementById('rep-total').textContent = summary.totalTriggers || 0;
+
+      this.renderWeeklyBarChart(dailyStats || []);
+      this.renderCategoryBreakdown(categoryBreakdown || []);
+    } catch (e) {
+      console.error('Reports load error:', e);
+    }
+  },
+
+  renderWeeklyBarChart(stats) {
+    const container = document.getElementById('weekly-bar-chart');
+    if (!container) return;
+
+    const days = [];
+    for (let i = 6; i >= 0; i--) {
+      const d = new Date();
+      d.setDate(d.getDate() - i);
+      const dateStr = d.toISOString().split('T')[0];
+      const dayName = d.toLocaleDateString('en-IN', { weekday: 'short' });
+      const stat = stats.find(s => s.log_date === dateStr);
+      days.push({
+        date: dateStr,
+        label: dayName,
+        completed: stat ? stat.completed_count : 0,
+        total: stat ? stat.total_triggers : 0
+      });
+    }
+
+    const maxVal = Math.max(...days.map(d => d.total), 8);
+
+    container.innerHTML = days.map(d => {
+      const heightPct = Math.max(Math.round((d.total / maxVal) * 100), 5);
+      return `
+        <div class="chart-bar-group">
+          <div class="chart-bar" style="height: ${heightPct}%">
+            <span class="chart-bar-val">${d.completed}</span>
+          </div>
+          <span class="chart-bar-label">${d.label}</span>
+        </div>
+      `;
+    }).join('');
+  },
+
+  renderCategoryBreakdown(categories) {
+    const container = document.getElementById('category-breakdown-grid');
+    if (!container) return;
+
+    if (categories.length === 0) {
+      container.innerHTML = '<div class="empty-state" style="grid-column:1/-1">No break sessions logged yet this week.</div>';
+      return;
+    }
+
+    container.innerHTML = categories.map(c => {
+      return `
+        <div class="cat-breakdown-card">
+          <div>
+            <span class="cat-pill cat-${c.category}">${c.category}</span>
+            <div style="font-size:12px; color:var(--text-muted); margin-top:6px;">Sessions completed</div>
+          </div>
+          <span class="cat-breakdown-count">${c.count}</span>
+        </div>
+      `;
+    }).join('');
+  },
+
+  // ── Team Sharing & Templates ─────────────────────────────────────
+  async loadTeamTemplates() {
+    const container = document.getElementById('team-templates-grid');
+    if (!container) return;
+
+    try {
+      const templates = await ipcRenderer.invoke('get-team-templates');
+      container.innerHTML = templates.map(t => {
+        const itemsList = t.reminders.map(r => `
+          <div class="template-item-row">
+            <span>${this.escHtml(r.name)}</span>
+            <span style="color:var(--text-muted)">Every ${r.interval_minutes}m</span>
+          </div>
+        `).join('');
+
+        return `
+          <div class="template-card">
+            <h3 class="template-title">${t.title}</h3>
+            <p class="template-desc">${t.description}</p>
+            <div class="template-items">${itemsList}</div>
+            <div style="display:flex; gap:8px;">
+              <button class="btn-primary" onclick="App.applyTemplate('${t.id}', false)">+ Add to My Bot</button>
+              <button class="btn-secondary" onclick="App.applyTemplate('${t.id}', true)">Replace All</button>
+            </div>
+          </div>
+        `;
+      }).join('');
+    } catch (e) {
+      container.innerHTML = '<div class="empty-state">Could not load templates</div>';
+    }
+  },
+
+  async applyTemplate(templateId, overwrite) {
+    if (overwrite && !confirm('This will replace all your current reminders with this template. Continue?')) {
+      return;
+    }
+    try {
+      const res = await ipcRenderer.invoke('apply-team-template', { templateId, overwrite });
+      if (res && res.success) {
+        this.toast(`Added ${res.count} team routines!`, 'success');
+        await this.loadReminders();
+        this.renderDashboard();
+      } else {
+        this.toast('Template routines already installed', 'info');
+      }
+    } catch (e) {
+      this.toast('Failed to apply template', 'error');
+    }
+  },
+
+  async exportDataFile() {
+    try {
+      const res = await ipcRenderer.invoke('export-reminders-file');
+      if (res && res.success) {
+        this.toast('Data bundle exported!', 'success');
+      }
+    } catch (e) {
+      this.toast('Export canceled or failed', 'error');
+    }
+  },
+
+  async importDataFile(overwrite) {
+    if (overwrite && !confirm('This will overwrite all existing reminders. Proceed?')) {
+      return;
+    }
+    try {
+      const res = await ipcRenderer.invoke('import-reminders-file', { overwrite });
+      if (res && res.success) {
+        this.toast(`Successfully imported ${res.count} items!`, 'success');
+        await this.loadReminders();
+        await this.loadEvents();
+        this.renderDashboard();
+      }
+    } catch (e) {
+      this.toast('Failed to import file', 'error');
+    }
+  },
+
+  // ── Activity Logs ────────────────────────────────────────────────
+  async loadLogs() {
+    const container = document.getElementById('log-container');
+    if (!container) return;
+    try {
+      const logs = await ipcRenderer.invoke('get-logs');
+      if (logs.length === 0) {
+        container.innerHTML = '<div class="empty-state">No activity yet. Reminders will appear here when triggered.</div>';
+        return;
+      }
+      container.innerHTML = logs.map(l => {
+        const t = new Date(l.triggered_at).toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit', second: '2-digit' });
+        const actionLabel = this.getActionLabel(l.action_taken);
+        const status = l.status || 'completed';
+        const cat = l.reminder_category || 'Health';
+
+        return `<div class="log-entry">
+          <span class="log-time">${t}</span>
+          <span class="log-name">${this.escHtml(l.reminder_name || 'Reminder')}</span>
+          <span class="cat-pill cat-${cat}">${cat}</span>
+          <span class="log-action">${actionLabel}</span>
+          <span class="log-status-pill log-status-${status}">${status}</span>
+        </div>`;
+      }).join('');
+    } catch (e) {
+      container.innerHTML = '<div class="empty-state">Could not load logs</div>';
+    }
+  },
+
+  // ── Settings Page ────────────────────────────────────────────────
+  async loadSettingsPage() {
+    await this.loadStartupSetting();
+    const defaultSound = await ipcRenderer.invoke('get-setting', 'default_sound');
+    if (defaultSound && document.getElementById('setting-default-sound')) {
+      document.getElementById('setting-default-sound').value = defaultSound;
+    }
+  },
+
+  async saveSetting(key, value) {
+    await ipcRenderer.invoke('set-setting', { key, value });
+    this.toast('Settings saved', 'success');
+  },
+
+  // ── Reminder Modal ───────────────────────────────────────────────
+  openReminderModal(id = null) {
+    State.editingId = id !== null && id !== undefined ? Number(id) : null;
+    const title = document.getElementById('modal-title');
+    const form = document.getElementById('reminder-form');
+
+    if (State.editingId !== null) {
+      const r = State.reminders.find(r => Number(r.id) === State.editingId);
+      if (!r) return;
+      title.textContent = 'Edit Reminder Routine';
+      document.getElementById('edit-id').value = String(State.editingId);
+      document.getElementById('f-name').value = r.name || '';
+      document.getElementById('f-description').value = r.description || '';
+      document.getElementById('f-category').value = r.category || 'Health';
+      document.getElementById('f-tags').value = r.tags || '';
+      document.getElementById('f-interval').value = r.interval_minutes || 30;
+      document.getElementById('f-start-time').value = r.start_time || '09:00';
+      document.getElementById('f-end-time').value = r.end_time || '18:15';
+      document.getElementById('f-action').value = r.action || 'notify';
+      document.getElementById('f-sound-file').value = r.sound_file || 'chime';
+      document.getElementById('f-display-target').value = r.display_target || 'all';
+      document.getElementById('f-sound').checked = r.sound_enabled !== 0;
+      document.getElementById('f-active').checked = r.active !== 0;
+      State.selectedDays = r.days ? String(r.days).split(',').map(Number).filter(n => !isNaN(n)) : [1,2,3,4,5];
+    } else {
+      title.textContent = 'New Reminder Routine';
+      form.reset();
+      document.getElementById('edit-id').value = '';
+      document.getElementById('f-category').value = 'Health';
+      document.getElementById('f-tags').value = '';
+      document.getElementById('f-interval').value = 30;
+      document.getElementById('f-start-time').value = '09:00';
+      document.getElementById('f-end-time').value = '18:15';
+      document.getElementById('f-sound-file').value = 'chime';
+      document.getElementById('f-display-target').value = 'all';
+      document.getElementById('f-sound').checked = true;
+      document.getElementById('f-active').checked = true;
+      State.selectedDays = [1,2,3,4,5];
+    }
+
+    this.renderDayPicker();
+    document.getElementById('modal-overlay').classList.add('open');
+    setTimeout(() => document.getElementById('f-name').focus(), 100);
+  },
+
+  closeReminderModal() {
+    document.getElementById('modal-overlay').classList.remove('open');
+    State.editingId = null;
+    document.getElementById('edit-id').value = '';
+  },
+
+  closeModal(e) {
+    if (e.target === document.getElementById('modal-overlay')) {
+      this.closeReminderModal();
+    }
+  },
+
+  renderDayPicker() {
+    document.querySelectorAll('.day-btn').forEach(btn => {
+      const day = parseInt(btn.dataset.day);
+      btn.classList.toggle('selected', State.selectedDays.includes(day));
+      btn.onclick = () => {
+        if (State.selectedDays.includes(day)) {
+          if (State.selectedDays.length > 1) State.selectedDays = State.selectedDays.filter(d => d !== day);
+        } else {
+          State.selectedDays.push(day);
+        }
+        this.renderDayPicker();
+      };
+    });
+  },
+
+  async saveReminder() {
+    const name = document.getElementById('f-name').value.trim();
+    if (!name) { this.toast('Please enter a reminder name', 'error'); return; }
+
+    const editIdVal = document.getElementById('edit-id').value;
+    const editingId = State.editingId !== null && State.editingId !== undefined
+      ? Number(State.editingId)
+      : (editIdVal ? Number(editIdVal) : null);
+
+    const existingReminder = editingId !== null ? State.reminders.find(r => Number(r.id) === editingId) : null;
+
+    const days = State.selectedDays && State.selectedDays.length > 0
+      ? [...State.selectedDays].sort((a,b) => a - b).join(',')
+      : '1,2,3,4,5';
+
+    const data = {
+      name,
+      description: document.getElementById('f-description').value.trim(),
+      category: document.getElementById('f-category').value || 'General',
+      tags: document.getElementById('f-tags').value.trim(),
+      type: existingReminder?.type || 'custom',
+      interval_minutes: parseInt(document.getElementById('f-interval').value) || 30,
+      start_time: document.getElementById('f-start-time').value || '09:00',
+      end_time: document.getElementById('f-end-time').value || '18:15',
+      days,
+      action: document.getElementById('f-action').value || 'notify',
+      sound_file: document.getElementById('f-sound-file').value || 'chime',
+      display_target: document.getElementById('f-display-target').value || 'all',
+      sound_enabled: document.getElementById('f-sound').checked ? 1 : 0,
+      active: document.getElementById('f-active').checked ? 1 : 0
+    };
+
+    try {
+      if (editingId !== null) {
+        await ipcRenderer.invoke('update-reminder', { id: editingId, data });
+        this.toast('Routine updated successfully!', 'success');
+      } else {
+        await ipcRenderer.invoke('create-reminder', data);
+        this.toast('New routine scheduled!', 'success');
+      }
+      this.closeReminderModal();
+      await this.loadReminders();
+      this.renderRemindersList();
+      this.renderDashboard();
+    } catch (e) {
+      console.error('Failed to save reminder:', e);
+      this.toast('Failed to save reminder: ' + (e.message || e), 'error');
+    }
+  },
+
+  async toggleReminder(id) {
+    try {
+      await ipcRenderer.invoke('toggle-reminder', id);
+      await this.loadReminders();
+      this.renderRemindersList();
+      this.renderDashboard();
+    } catch (e) {
+      this.toast('Failed to toggle reminder', 'error');
+    }
+  },
+
+  async deleteReminder(id) {
+    const r = State.reminders.find(r => Number(r.id) === Number(id));
+    if (!confirm(`Delete routine "${r?.name}"?`)) return;
+    try {
+      await ipcRenderer.invoke('delete-reminder', id);
+      this.toast('Routine deleted', 'info');
+      await this.loadReminders();
+      this.renderRemindersList();
+      this.renderDashboard();
+    } catch (e) {
+      this.toast('Failed to delete', 'error');
+    }
+  },
+
+  async testReminder(id) {
+    this.toast('Triggering test break...', 'info');
+    await ipcRenderer.invoke('test-reminder', id);
+  },
+
+  // ── Quick System Actions & Phase 4 Workspace Memory ─────────────
+  async restoreWorkspace() {
+    this.toast('Restoring all workspace windows...', 'info');
+    const res = await ipcRenderer.invoke('restore-workspace');
+    if (res && res.success) {
+      this.toast('Workspace layout restored successfully! 🪟', 'success');
+    }
+    await this.updateWorkspaceStatusUI();
+  },
+
+  async minimizeWorkspace() {
+    this.toast('Minimizing windows & capturing workspace layout...', 'info');
+    await ipcRenderer.invoke('minimize-workspace');
+    this.toast('Workspace layout saved! Click Restore anytime to resume. 💾', 'info');
+    await this.updateWorkspaceStatusUI();
+  },
+
+  async updateWorkspaceStatusUI() {
+    try {
+      const status = await ipcRenderer.invoke('get-workspace-status');
+      const autoRestoreSetting = await ipcRenderer.invoke('get-setting', 'auto_restore_windows');
+      const isAuto = autoRestoreSetting !== '0';
+
+      const badge = document.getElementById('workspace-status-badge');
+      const stateText = document.getElementById('workspace-state-text');
+      const lastTime = document.getElementById('workspace-last-time');
+      const autoText = document.getElementById('workspace-auto-text');
+      const restoreBtn = document.getElementById('btn-restore-workspace');
+      const autoCheckbox = document.getElementById('setting-auto-restore');
+
+      if (autoCheckbox) {
+        autoCheckbox.checked = isAuto;
+      }
+
+      if (autoText) {
+        autoText.textContent = isAuto ? 'Enabled' : 'Manual';
+      }
+
+      if (status && status.hasSnapshot) {
+        if (badge) {
+          badge.className = 'section-badge badge-minimized';
+          badge.textContent = '🟡 Windows Minimized • Layout Saved';
+        }
+        if (stateText) stateText.textContent = 'Windows Minimized';
+        if (lastTime) lastTime.textContent = status.minimizedAt || 'Just now';
+        if (restoreBtn) {
+          restoreBtn.classList.add('pulse-glow');
+        }
+      } else {
+        if (badge) {
+          badge.className = 'section-badge badge-ready';
+          badge.textContent = '🟢 Ready • Layout Monitored';
+        }
+        if (stateText) stateText.textContent = 'Ready (Desktop Active)';
+        if (lastTime) lastTime.textContent = status?.minimizedAt ? `Previous: ${status.minimizedAt}` : 'None';
+        if (restoreBtn) {
+          restoreBtn.classList.remove('pulse-glow');
+        }
+      }
+    } catch (e) {
+      console.warn('Workspace status update error:', e);
+    }
+  },
+
+  async minimizeAll() {
+    return this.minimizeWorkspace();
+  },
+
+  async lockScreen() {
+    this.toast('Locking screen in 2 seconds...', 'info');
+    setTimeout(async () => {
+      await ipcRenderer.invoke('action-lock-screen');
+    }, 2000);
+  },
+
+  async testWaterBreak() {
+    const r = State.reminders.find(r => r.type === 'water_break');
+    if (r) await ipcRenderer.invoke('test-reminder', r.id);
+    else this.toast('Water break routine not found', 'error');
+  },
+
+  // ── IPC Events ───────────────────────────────────────────────────
+  listenForEvents() {
+    ipcRenderer.on('reminder-triggered', async (_, data) => {
+      this.toast(`⏰ ${data.reminder.name} triggered!`, 'info');
+      await this.loadReminders();
+      this.renderDashboard();
+    });
+
+    ipcRenderer.on('event-triggered', async (_, data) => {
+      this.toast(`📅 Meeting alert: ${data.event.title}!`, 'info');
+      await this.loadEvents();
+      this.renderDashboard();
+      if (document.getElementById('page-calendar')?.classList.contains('active')) {
+        this.renderCalendarView();
+      }
+    });
+
+    ipcRenderer.on('overlay-dismissed', async (_, data) => {
+      if (data.action.startsWith('snooze')) {
+        const mins = data.action.replace('snooze', '');
+        this.toast(`Snoozed for ${mins} minutes`, 'info');
+      } else if (data.action === 'completed' || data.action === 'completed-restore') {
+        if (data.restored) {
+          this.toast('Great break! Workspace restored automatically 👏🪟', 'success');
+        } else {
+          this.toast('Great job taking your break! 👏', 'success');
+        }
+      }
+      await this.updateWorkspaceStatusUI();
+    });
+
+    ipcRenderer.on('workspace-status-changed', async () => {
+      await this.updateWorkspaceStatusUI();
+    });
+
+    ipcRenderer.on('theme-changed', (_, theme) => {
+      this.setTheme(theme, false);
+    });
+
+    ipcRenderer.on('events-updated', async () => {
+      await this.loadEvents();
+      this.renderDashboard();
+    });
+
+    ipcRenderer.on('overlay-theme-changed', (_, theme) => {
+      this.setOverlayTheme(theme);
+    });
+
+    ipcRenderer.on('lunch-status-changed', (_, status) => {
+      this.updateLunchUI(status);
+    });
+  },
+
+  // ── Quick Lunch & Away-from-Desk Mode (Phase 7) ─────────────────
+  lunchState: {
+    selectedDuration: 45,
+    active: false,
+    endTime: null,
+    countdownTimer: null
+  },
+
+  selectLunchDuration(mins) {
+    this.lunchState.selectedDuration = mins;
+    document.querySelectorAll('.lunch-pill').forEach(pill => {
+      pill.classList.toggle('active', parseInt(pill.dataset.mins, 10) === mins);
+    });
+  },
+
+  async startLunchMode() {
+    const mins = this.lunchState.selectedDuration || 45;
+    const res = await ipcRenderer.invoke('start-lunch-mode', mins);
+    this.toast(`🍱 Enjoy your lunch! Reminders paused for ${mins} minutes.`, 'info');
+    this.updateLunchUI(res);
+  },
+
+  async stopLunchMode() {
+    const res = await ipcRenderer.invoke('stop-lunch-mode');
+    this.toast('👋 Welcome back from lunch! Normal routines resumed.', 'success');
+    this.updateLunchUI(res);
+  },
+
+  async loadLunchStatus() {
+    try {
+      const res = await ipcRenderer.invoke('get-lunch-status');
+      this.updateLunchUI(res);
+    } catch (e) {
+      console.warn('Load lunch status error:', e);
+    }
+  },
+
+  updateLunchUI(status) {
+    if (!status) return;
+    this.lunchState.active = !!status.active;
+    this.lunchState.endTime = status.endTime ? new Date(status.endTime) : null;
+
+    const card = document.getElementById('lunch-banner-card');
+    const badge = document.getElementById('lunch-status-badge');
+    const desc = document.getElementById('lunch-banner-desc');
+    const idleControls = document.getElementById('lunch-controls-idle');
+    const activeControls = document.getElementById('lunch-controls-active');
+
+    if (this.lunchState.countdownTimer) {
+      clearInterval(this.lunchState.countdownTimer);
+      this.lunchState.countdownTimer = null;
+    }
+
+    if (this.lunchState.active && this.lunchState.endTime) {
+      if (card) card.classList.add('active-lunch');
+      if (badge) {
+        badge.className = 'lunch-status-badge badge-lunch-active';
+        badge.textContent = '🍱 Out to Lunch • Breaks Silenced';
+      }
+      if (desc) {
+        desc.textContent = 'All reminder interruptions and overlay alerts are currently paused while you enjoy your meal.';
+      }
+      if (idleControls) idleControls.style.display = 'none';
+      if (activeControls) activeControls.style.display = 'flex';
+
+      const updateCountdown = () => {
+        const remainingMs = this.lunchState.endTime.getTime() - Date.now();
+        if (remainingMs <= 0) {
+          clearInterval(this.lunchState.countdownTimer);
+          this.lunchState.countdownTimer = null;
+          this.loadLunchStatus();
+          return;
+        }
+        const totalSecs = Math.floor(remainingMs / 1000);
+        const mins = Math.floor(totalSecs / 60);
+        const secs = totalSecs % 60;
+        const countdownEl = document.getElementById('lunch-countdown-text');
+        if (countdownEl) {
+          countdownEl.textContent = `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+        }
+      };
+
+      updateCountdown();
+      this.lunchState.countdownTimer = setInterval(updateCountdown, 1000);
+    } else {
+      if (card) card.classList.remove('active-lunch');
+      if (badge) {
+        badge.className = 'lunch-status-badge badge-idle';
+        badge.textContent = '🟢 Ready • Normal Routine';
+      }
+      if (desc) {
+        desc.textContent = 'Going for a meal? Silence all break overlays with 1 click. When your timer concludes, Scheduler Bot automatically welcomes you back with a posture & hydration refresh.';
+      }
+      if (idleControls) idleControls.style.display = 'flex';
+      if (activeControls) activeControls.style.display = 'none';
+    }
+  },
+
+  // ── Voice Assistant (Phase 6 Offline) ───────────────────────────
+  voiceState: {
+    recognition: null,
+    isListening: false,
+    initialized: false
+  },
+
+  openVoiceAssistant() {
+    const modal = document.getElementById('voice-assistant-modal');
+    if (modal) {
+      modal.style.display = 'flex';
+      const input = document.getElementById('voice-text-input');
+      if (input) {
+        input.value = '';
+        setTimeout(() => input.focus(), 150);
+      }
+    }
+    this.initSpeechRecognition();
+  },
+
+  closeVoiceAssistant() {
+    this.stopSpeechRecognition();
+    const modal = document.getElementById('voice-assistant-modal');
+    if (modal) modal.style.display = 'none';
+  },
+
+  initSpeechRecognition() {
+    if (this.voiceState.initialized) return;
+    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (SpeechRecognition) {
+      try {
+        const sr = new SpeechRecognition();
+        sr.continuous = false;
+        sr.interimResults = false;
+        sr.lang = 'en-US';
+
+        sr.onstart = () => {
+          this.voiceState.isListening = true;
+          this._updateVoiceUI(true, '🎙️ Listening... speak now');
+        };
+
+        sr.onresult = (event) => {
+          const transcript = event.results[0][0].transcript;
+          this.executeVoiceCommand(transcript);
+        };
+
+        sr.onerror = (e) => {
+          console.warn('Speech recognition error:', e.error);
+          this.voiceState.isListening = false;
+          this._updateVoiceUI(false, `Recognition error (${e.error}). You can also type commands directly.`);
+        };
+
+        sr.onend = () => {
+          this.voiceState.isListening = false;
+          this._updateVoiceUI(false, 'Click microphone or type a command');
+        };
+
+        this.voiceState.recognition = sr;
+        this.voiceState.initialized = true;
+      } catch (err) {
+        console.warn('Could not initialize SpeechRecognition:', err);
+      }
+    } else {
+      this._updateVoiceUI(false, 'Voice commands ready via quick-chips and natural command input.');
+    }
+  },
+
+  toggleSpeechRecognition() {
+    if (this.voiceState.isListening) {
+      this.stopSpeechRecognition();
+    } else {
+      this.startSpeechRecognition();
+    }
+  },
+
+  startSpeechRecognition() {
+    if (!this.voiceState.initialized) this.initSpeechRecognition();
+    if (this.voiceState.recognition) {
+      try {
+        this.voiceState.recognition.start();
+      } catch (e) {
+        console.warn('SpeechRecognition start failed, restarting:', e);
+        try {
+          this.voiceState.recognition.stop();
+          setTimeout(() => this.voiceState.recognition.start(), 200);
+        } catch (err) {}
+      }
+    } else {
+      this.toast('Speech API: Speak using natural chips or type in the box below!', 'info');
+      document.getElementById('voice-text-input')?.focus();
+    }
+  },
+
+  stopSpeechRecognition() {
+    if (this.voiceState.recognition && this.voiceState.isListening) {
+      try {
+        this.voiceState.recognition.stop();
+      } catch (e) {}
+    }
+    this.voiceState.isListening = false;
+    this._updateVoiceUI(false, 'Click microphone or type a command');
+  },
+
+  _updateVoiceUI(isListening, statusText) {
+    const wave = document.getElementById('voice-wave-box');
+    const micBtn = document.getElementById('btn-voice-mic');
+    const micIcon = document.getElementById('voice-mic-icon');
+    const statusEl = document.getElementById('voice-status-text');
+
+    if (wave) wave.classList.toggle('listening', isListening);
+    if (micBtn) micBtn.classList.toggle('listening', isListening);
+    if (micIcon) micIcon.textContent = isListening ? '🔴' : '🎙️';
+    if (statusEl) statusEl.textContent = statusText;
+  },
+
+  submitTypedVoiceCommand() {
+    const input = document.getElementById('voice-text-input');
+    if (!input || !input.value.trim()) return;
+    const text = input.value.trim();
+    input.value = '';
+    this.executeVoiceCommand(text);
+  },
+
+  async executeVoiceCommand(transcript) {
+    if (!transcript || !transcript.trim()) return;
+    this.stopSpeechRecognition();
+
+    const dialogue = document.getElementById('voice-dialogue');
+    if (dialogue) {
+      // Append user message
+      const userMsg = document.createElement('div');
+      userMsg.className = 'voice-msg voice-msg-user';
+      userMsg.textContent = `🗣️ "${transcript}"`;
+      dialogue.appendChild(userMsg);
+      dialogue.scrollTop = dialogue.scrollHeight;
+    }
+
+    this._updateVoiceUI(false, '⚙️ Processing command...');
+
+    try {
+      const res = await ipcRenderer.invoke('process-voice-command', transcript);
+
+      if (dialogue) {
+        const botMsg = document.createElement('div');
+        botMsg.className = 'voice-msg voice-msg-assistant';
+        botMsg.innerHTML = `🤖 ${this.escHtml(res.reply || 'Command executed.')}`;
+        dialogue.appendChild(botMsg);
+        dialogue.scrollTop = dialogue.scrollHeight;
+      }
+
+      this._updateVoiceUI(false, 'Ready for next command');
+
+      // Spoken voice reply (TTS)
+      const ttsToggle = document.getElementById('voice-tts-toggle');
+      if (ttsToggle && ttsToggle.checked && res.reply) {
+        this.speakResponse(res.reply);
+      }
+
+      // Live UI synchronizations
+      if (res.action === 'read-agenda' || res.action === 'event-created') {
+        await this.loadEvents();
+        this.renderDashboard();
+        if (document.getElementById('page-calendar')?.classList.contains('active')) {
+          this.renderCalendarView();
+        }
+      }
+      if (res.action === 'set-theme' && res.theme) {
+        this.setTheme(res.theme, false);
+      }
+      if (res.action === 'set-overlay-theme' && res.theme) {
+        this.setOverlayTheme(res.theme);
+      }
+      if (res.action === 'restore-workspace' || res.action === 'minimize-workspace') {
+        await this.updateWorkspaceStatusUI();
+      }
+    } catch (err) {
+      console.error('Execute voice command error:', err);
+      this._updateVoiceUI(false, 'Error executing voice command.');
+    }
+  },
+
+  speakResponse(text) {
+    if (!('speechSynthesis' in window)) return;
+    try {
+      window.speechSynthesis.cancel();
+      // Remove emojis from speech text for natural voice pronunciation
+      const cleanText = text.replace(/[\u{1F300}-\u{1F6FF}|\u{1F900}-\u{1F9FF}|\u{2600}-\u{26FF}|\u{2700}-\u{27BF}]/gu, '');
+      const utterance = new SpeechSynthesisUtterance(cleanText);
+      utterance.rate = 1.05;
+      utterance.pitch = 1.0;
+      utterance.lang = 'en-US';
+      window.speechSynthesis.speak(utterance);
+    } catch (e) {
+      console.warn('Speech synthesis error:', e);
+    }
+  },
+
+  // ── Helpers ──────────────────────────────────────────────────────
+  getActionLabel(action) {
+    const map = {
+      notify: '🔔 Notify',
+      minimize_all: '🗗 Minimize All',
+      lock_screen: '🔒 Lock Screen'
+    };
+    return map[action] || action || '🔔 Notify';
+  },
+
+  getCategoryEmoji(category) {
+    const map = {
+      Health: '💧',
+      Break: '☕',
+      Work: '💼',
+      Focus: '⚡',
+      Meeting: '📅',
+      Personal: '🌱'
+    };
+    return map[category] || '⏰';
+  },
+
+  formatDays(days) {
+    if (!days) return '📅 Weekdays';
+    const names = { 0: 'Sun', 1: 'Mon', 2: 'Tue', 3: 'Wed', 4: 'Thu', 5: 'Fri', 6: 'Sat' };
+    const nums = String(days).split(',').map(Number).sort();
+    if (JSON.stringify(nums) === JSON.stringify([1,2,3,4,5])) return '📅 Weekdays';
+    if (JSON.stringify(nums) === JSON.stringify([0,1,2,3,4,5,6])) return '📅 Every Day';
+    return '📅 ' + nums.map(n => names[n]).join(', ');
+  },
+
+  escHtml(str) {
+    return String(str || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+  },
+
+  toast(msg, type = 'info') {
+    const el = document.getElementById('toast');
+    if (!el) return;
+    el.textContent = msg;
+    el.className = `toast show ${type}`;
+    clearTimeout(el._timer);
+    el._timer = setTimeout(() => el.classList.remove('show'), 3200);
+  }
+};
+
+// Boot
+document.addEventListener('DOMContentLoaded', () => App.init());

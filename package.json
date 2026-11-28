@@ -1,0 +1,20 @@
+{
+  "name": "scheduler-bot",
+  "version": "1.0.0",
+  "description": "Scheduler Bot - Smart Reminder Application for Windows",
+  "main": "src/main.js",
+  "scripts": {
+    "start": "electron .",
+    "dev": "electron . --dev"
+  },
+  "keywords": ["scheduler", "reminder", "bot", "windows"],
+  "author": "Scheduler Bot",
+  "license": "ISC",
+  "devDependencies": {
+    "electron": "^28.0.0"
+  },
+  "dependencies": {
+    "better-sqlite3": "^9.4.3",
+    "node-notifier": "^10.0.1"
+  }
+}
