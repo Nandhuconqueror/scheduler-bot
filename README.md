@@ -16,6 +16,40 @@ A high-performance desktop application built with Electron for Windows that help
 
 ---
 
+## 🚀 Quick Start & Installation
+
+### Prerequisites
+- **Node.js**: v18.x or higher (v20+ recommended) — [Download Node.js](https://nodejs.org/)
+- **OS**: Windows 10 / 11 (Supports multi-monitor configurations)
+- **Git**: Installed on your system — [Download Git](https://git-scm.com/)
+
+### Running from Git Source on Any System
+
+1. **Clone the repository**:
+   ```bash
+   git clone https://github.com/<your-username>/scheduler-bot.git
+   cd scheduler-bot
+   ```
+
+2. **Install project dependencies**:
+   ```bash
+   npm install
+   ```
+
+   > [!TIP]
+   > `better-sqlite3` comes with pre-compiled binaries for Electron 28. If you change Node/Electron versions, run:
+   > ```bash
+   > npm rebuild
+   > ```
+
+3. **Run the Application**:
+   ```bash
+   npm start
+   ```
+   *On Windows, you can also simply double-click the included `Start Scheduler Bot.bat` launcher.*
+
+---
+
 ## ✨ Features Matrix
 
 ### ✅ Phase 1 Core (Delivered)
