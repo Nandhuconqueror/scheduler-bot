@@ -192,6 +192,30 @@ function migrateSchema() {
         updated_at TEXT DEFAULT (datetime('now'))
       );
     `);
+
+    // Migrate existing events table — add missing columns if needed
+    const evCols = db.prepare("PRAGMA table_info(events)").all().map(c => c.name);
+    if (!evCols.includes('is_completed')) {
+      db.exec("ALTER TABLE events ADD COLUMN is_completed INTEGER DEFAULT 0");
+    }
+    if (!evCols.includes('reminder_triggered')) {
+      db.exec("ALTER TABLE events ADD COLUMN reminder_triggered INTEGER DEFAULT 0");
+    }
+    if (!evCols.includes('updated_at')) {
+      db.exec("ALTER TABLE events ADD COLUMN updated_at TEXT DEFAULT (datetime('now'))");
+    }
+    if (!evCols.includes('meeting_link')) {
+      db.exec("ALTER TABLE events ADD COLUMN meeting_link TEXT DEFAULT ''");
+    }
+    if (!evCols.includes('reminder_offset')) {
+      db.exec("ALTER TABLE events ADD COLUMN reminder_offset INTEGER DEFAULT 15");
+    }
+    if (!evCols.includes('action')) {
+      db.exec("ALTER TABLE events ADD COLUMN action TEXT DEFAULT 'notify'");
+    }
+    if (!evCols.includes('sound_file')) {
+      db.exec("ALTER TABLE events ADD COLUMN sound_file TEXT DEFAULT 'bell'");
+    }
   } catch (e) {
     console.warn('Migration warning:', e.message);
   }
@@ -397,11 +421,18 @@ function deleteEvent(id) {
 
 function toggleEventCompleted(id) {
   if (!db) return null;
-  const ev = getEventById(Number(id));
+  const numId = Number(id);
+  if (!numId || isNaN(numId)) return null;
+  const ev = getEventById(numId);
   if (!ev) return null;
   const nextVal = ev.is_completed ? 0 : 1;
-  db.prepare('UPDATE events SET is_completed = ?, updated_at = datetime("now") WHERE id = ?').run(nextVal, Number(id));
-  return getEventById(Number(id));
+  try {
+    db.prepare('UPDATE events SET is_completed = ?, updated_at = datetime("now") WHERE id = ?').run(nextVal, numId);
+  } catch (e) {
+    // Fallback if updated_at column doesn't exist yet
+    db.prepare('UPDATE events SET is_completed = ? WHERE id = ?').run(nextVal, numId);
+  }
+  return getEventById(numId);
 }
 
 function markEventReminderTriggered(id) {
