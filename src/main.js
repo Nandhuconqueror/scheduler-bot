@@ -18,6 +18,21 @@ let mainWindow = null;
 let tray = null;
 let isQuitting = false;
 
+// ─── Single Instance Lock ───────────────────────────────────────────────────
+// Ensures only one continuous background instance runs on the system
+const gotTheLock = app.requestSingleInstanceLock();
+if (!gotTheLock) {
+  app.quit();
+} else {
+  app.on('second-instance', () => {
+    if (mainWindow) {
+      if (mainWindow.isMinimized()) mainWindow.restore();
+      if (!mainWindow.isVisible()) mainWindow.show();
+      mainWindow.focus();
+    }
+  });
+}
+
 // ─── App Ready ─────────────────────────────────────────────────────────────
 app.whenReady().then(() => {
   initDB();
@@ -26,6 +41,18 @@ app.whenReady().then(() => {
   startAllSchedulers();
   setMainWindow(mainWindow);
   setOverlayCallback(handleReminderOverlay);
+
+  // Sync Windows auto-start on boot with database setting
+  try {
+    const startupEnabled = getSetting('startup_with_windows') !== '0';
+    app.setLoginItemSettings({
+      openAtLogin: startupEnabled,
+      path: app.isPackaged ? process.execPath : undefined,
+      args: ['--hidden']
+    });
+  } catch (err) {
+    console.warn('Windows startup registration warning:', err);
+  }
 });
 
 app.on('window-all-closed', () => {
@@ -55,6 +82,11 @@ function createMainWindow() {
   });
 
   mainWindow.loadFile(path.join(__dirname, '../renderer/index.html'));
+
+  const isAutoStart = process.argv.includes('--hidden') || app.getLoginItemSettings().wasOpenedAtLogin;
+  if (isAutoStart) {
+    mainWindow.hide();
+  }
 
   mainWindow.on('close', (e) => {
     if (!isQuitting) {
@@ -326,15 +358,22 @@ ipcMain.handle('set-setting', (_, { key, value }) => { setSetting(key, value); r
 
 // Windows Startup Setting
 ipcMain.handle('get-startup', () => {
+  const dbVal = getSetting('startup_with_windows');
+  if (dbVal != null) return dbVal !== '0';
   const settings = app.getLoginItemSettings();
   return settings.openAtLogin;
 });
 
 ipcMain.handle('set-startup', (_, enabled) => {
-  app.setLoginItemSettings({
-    openAtLogin: !!enabled,
-    path: process.execPath
-  });
+  try {
+    app.setLoginItemSettings({
+      openAtLogin: !!enabled,
+      path: app.isPackaged ? process.execPath : undefined,
+      args: ['--hidden']
+    });
+  } catch (err) {
+    console.warn('setLoginItemSettings error:', err);
+  }
   setSetting('startup_with_windows', enabled ? '1' : '0');
   return !!enabled;
 });

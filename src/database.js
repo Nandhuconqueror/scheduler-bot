@@ -128,7 +128,7 @@ function initDB() {
     // Default settings
     const defaultSettings = {
       theme: 'dark',
-      startup_with_windows: '0',
+      startup_with_windows: '1',
       minimize_to_tray: '1',
       show_notifications: '1',
       default_sound: 'chime',

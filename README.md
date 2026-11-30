@@ -2,6 +2,33 @@
 
 > 🤖 Smart Windows Reminder, Calendar & Ergonomics Application — Windows 11 Fluent / Microsoft Store Edition
 
+[![Download for Windows](https://img.shields.io/badge/Download-Windows%20Executable%20(.exe)-0078D4?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/Nandhuconqueror/scheduler-bot/releases/latest)
+[![Download Installer](https://img.shields.io/badge/Download-Setup%20Installer%20(.exe)-107C41?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/Nandhuconqueror/scheduler-bot/releases/latest/download/Scheduler-Bot-Setup-1.0.0.exe)
+[![Download Portable](https://img.shields.io/badge/Download-Portable%20Version%20(.exe)-6B69D6?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/Nandhuconqueror/scheduler-bot/releases/latest/download/Scheduler-Bot-Portable-1.0.0.exe)
+
+---
+
+### 📥 1-Click Download & Install (For Users)
+
+| Edition | Format | Description | Direct Download |
+|---|---|---|---|
+| **Windows Installer** *(Recommended)* | `.exe` Setup | Standard Windows installer. Automatically creates desktop & Start Menu shortcuts, and sets up **Auto-Start on Boot**. | [📥 **Download Scheduler-Bot-Setup.exe**](https://github.com/Nandhuconqueror/scheduler-bot/releases/latest/download/Scheduler-Bot-Setup-1.0.0.exe) |
+| **Portable Version** | `.exe` Portable | Standalone single-file executable. Runs instantly without installation (great for work PCs). | [📥 **Download Scheduler-Bot-Portable.exe**](https://github.com/Nandhuconqueror/scheduler-bot/releases/latest/download/Scheduler-Bot-Portable-1.0.0.exe) |
+
+> [!TIP]
+> 👉 **View all builds and updates:** Visit the [**GitHub Releases Page**](https://github.com/Nandhuconqueror/scheduler-bot/releases) to view changelogs and download specific versions.
+
+---
+
+### 🔄 Auto-Start on Windows Boot (Continuous Running)
+Scheduler Bot is designed to keep running silently in the background whenever your system turns on:
+- **Starts Automatically on Windows Boot**: Automatically registered with Windows Startup to run silently in the system tray when your PC boots up.
+- **Continuous Background Monitoring**: Closing the main window (`✕`) hides it to the Windows System Tray so your water breaks, posture reminders, and calendar alerts continue uninterrupted.
+- **Single Instance Guarantee**: Launching the app multiple times restores the existing background instance without duplicating timers or database locks.
+- **Toggle Anytime**: You can toggle this behavior anytime under **Settings ⚙️ → Run at Windows Startup**.
+
+---
+
 A high-performance desktop application built with Electron for Windows that helps employees maintain physical wellness, hydration, posture, meeting schedules, and focused work cycles. Designed strictly following the **Windows 11 / Microsoft Store Fluent Design System (WinUI 3)** with Mica surfaces, Acrylic sidebar, Segoe UI Variable typography, ContentDialogs, and elegant dark/light theme palettes.
 
 ---
@@ -27,7 +54,7 @@ A high-performance desktop application built with Electron for Windows that help
 
 1. **Clone the repository**:
    ```bash
-   git clone https://github.com/<your-username>/scheduler-bot.git
+   git clone https://github.com/Nandhuconqueror/scheduler-bot.git
    cd scheduler-bot
    ```
 
