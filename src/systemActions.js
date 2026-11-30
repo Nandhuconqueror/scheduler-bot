@@ -135,12 +135,12 @@ function showReminderOverlay(mainWindow, reminder, overlayTheme = 'default') {
     const dataUri = `data:text/html;charset=utf-8,${encodeURIComponent(html)}`;
 
     targetDisplays.forEach((disp, idx) => {
-      const { width, height } = disp.workAreaSize;
+      const { x, y, width, height } = disp.bounds;
       const overlayWin = new BrowserWindow({
         width,
         height,
-        x: disp.bounds.x,
-        y: disp.bounds.y,
+        x,
+        y,
         frame: false,
         alwaysOnTop: true,
         skipTaskbar: true,
@@ -148,6 +148,8 @@ function showReminderOverlay(mainWindow, reminder, overlayTheme = 'default') {
         resizable: false,
         movable: false,
         fullscreen: false,
+        show: true,
+        focusable: true,
         backgroundColor: '#0f172a',
         webPreferences: {
           nodeIntegration: true,
@@ -156,11 +158,30 @@ function showReminderOverlay(mainWindow, reminder, overlayTheme = 'default') {
       });
 
       overlayWin.loadURL(dataUri);
-      overlayWin.setAlwaysOnTop(true, 'screen-saver');
-      if (idx === 0) overlayWin.focus();
+      overlayWin.setAlwaysOnTop(true);
+      overlayWin.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
+
+      overlayWin.webContents.on('did-finish-load', () => {
+        try {
+          if (!overlayWin.isDestroyed()) {
+            overlayWin.moveTop();
+            if (idx === 0) overlayWin.focus();
+          }
+        } catch (e) {}
+      });
 
       activeOverlays.push(overlayWin);
     });
+
+    setTimeout(() => {
+      if (activeOverlays.length > 0 && !activeOverlays[0].isDestroyed()) {
+        try {
+          activeOverlays[0].show();
+          activeOverlays[0].moveTop();
+          activeOverlays[0].focus();
+        } catch (e) {}
+      }
+    }, 150);
 
     // Auto close after 90 seconds
     const autoCloseTimer = setTimeout(() => {
@@ -175,18 +196,22 @@ function showReminderOverlay(mainWindow, reminder, overlayTheme = 'default') {
     };
 
     if (activeOverlays.length > 0) {
-      activeOverlays[0].on('closed', onDismissHandler);
+      activeOverlays[0].once('closed', onDismissHandler);
     }
   });
 }
 
 function closeAllOverlays() {
-  activeOverlays.forEach(win => {
+  const overlaysToClose = [...activeOverlays];
+  activeOverlays = [];
+  overlaysToClose.forEach(win => {
     if (win && !win.isDestroyed()) {
-      try { win.close(); } catch (e) {}
+      try {
+        win.removeAllListeners('closed');
+        win.close();
+      } catch (e) {}
     }
   });
-  activeOverlays = [];
 }
 
 // ─── Overlay Theme Definitions (Phase 5) ────────────────────────────────────
@@ -308,12 +333,14 @@ function getThemeDecorationHTML(themeKey) {
 
 function generateOverlayHTML(reminder, themeKey = 'default') {
   const isWater = reminder.type === 'water_break';
-  const category = reminder.category || (isWater ? 'Health' : 'General');
-  const soundType = reminder.sound_file || 'chime';
+  const isEvent = reminder.type === 'event_reminder' || String(reminder.id || '').startsWith('ev-');
+  const category = reminder.category || (isWater ? 'Health' : (isEvent ? (reminder.event_type || 'Event') : 'General'));
+  const soundType = reminder.sound_file || (isEvent ? 'bell' : 'chime');
   const soundEnabled = reminder.sound_enabled !== 0;
 
   let emoji = '⏰';
   if (isWater) emoji = '💧';
+  else if (isEvent) emoji = '📅';
   else if (category === 'Health') emoji = '🧘';
   else if (category === 'Break') emoji = '☕';
   else if (category === 'Focus') emoji = '⚡';
@@ -341,47 +368,72 @@ function generateOverlayHTML(reminder, themeKey = 'default') {
     justify-content: center;
     min-height: 100vh;
     overflow: hidden;
+    user-select: none;
+    -webkit-user-select: none;
   }
+
+  /* Guarantee decoration elements CANNOT intercept mouse clicks! */
+  .star, .petal, .leaf, .scanline, .theme-label, .progress-bar {
+    pointer-events: none !important;
+    user-select: none !important;
+  }
+
   .container {
     text-align: center;
-    animation: fadeIn 0.4s ease;
+    animation: fadeIn 0.35s cubic-bezier(0.16, 1, 0.3, 1);
     max-width: 680px;
-    padding: 40px;
-    background: ${theme ? theme.cardBg : 'rgba(30,41,59,0.75)'};
-    border: 1px solid ${theme ? theme.cardBorder : 'rgba(255,255,255,0.12)'};
+    width: 90%;
+    padding: 38px 44px;
+    background: ${theme ? theme.cardBg : 'rgba(30,41,59,0.85)'};
+    border: 1px solid ${theme ? theme.cardBorder : 'rgba(255,255,255,0.15)'};
     border-radius: 24px;
-    box-shadow: 0 25px 50px -12px rgba(0,0,0,0.7);
-    backdrop-filter: blur(14px);
+    box-shadow: 0 25px 60px -10px rgba(0,0,0,0.8), 0 0 1px 1px rgba(255,255,255,0.1);
+    backdrop-filter: blur(16px);
     position: relative;
-    z-index: 10;
+    z-index: 1000 !important;
+    pointer-events: auto !important;
+    -webkit-app-region: no-drag !important;
   }
-  @keyframes fadeIn { from { opacity:0; transform:scale(0.92); } to { opacity:1; transform:scale(1); } }
-  @keyframes bouncePulse { 0%,100%{transform:scale(1)} 50%{transform:scale(1.15)} }
-  .emoji { font-size:88px; display:inline-block; margin-bottom:12px; animation:bouncePulse 2.5s infinite; }
+  @keyframes fadeIn { from { opacity:0; transform:scale(0.94); } to { opacity:1; transform:scale(1); } }
+  @keyframes bouncePulse { 0%,100%{transform:scale(1)} 50%{transform:scale(1.12)} }
+  .emoji { font-size:80px; display:inline-block; margin-bottom:12px; animation:bouncePulse 2.5s infinite; }
   .category-pill {
     display:inline-block;
     background: ${theme ? theme.pillBg : 'rgba(56,189,248,0.15)'};
     color: ${theme ? theme.pillColor : '#38bdf8'};
     border: 1px solid ${theme ? theme.pillBorder : 'rgba(56,189,248,0.3)'};
-    padding:4px 14px; border-radius:20px; font-size:13px; font-weight:600;
-    margin-bottom:16px; text-transform:uppercase; letter-spacing:0.8px;
+    padding:4px 16px; border-radius:20px; font-size:12.5px; font-weight:700;
+    margin-bottom:14px; text-transform:uppercase; letter-spacing:0.8px;
   }
-  h1 { font-size:38px; font-weight:700; margin-bottom:12px; letter-spacing:-0.5px; }
-  .description { font-size:19px; color:${theme ? 'rgba(255,255,255,0.75)' : '#cbd5e1'}; margin-bottom:20px; line-height:1.5; }
-  .tags { font-size:13px; color:${theme ? 'rgba(255,255,255,0.5)' : '#94a3b8'}; margin-bottom:20px; }
-  .time-display { font-size:15px; color:${theme ? 'rgba(255,255,255,0.4)' : '#64748b'}; margin-bottom:30px; font-weight:500; }
+  h1 { font-size:34px; font-weight:700; margin-bottom:12px; letter-spacing:-0.4px; line-height:1.25; }
+  .description { font-size:17.5px; color:${theme ? 'rgba(255,255,255,0.82)' : '#cbd5e1'}; margin-bottom:18px; line-height:1.5; }
+  .tags { font-size:13px; color:${theme ? 'rgba(255,255,255,0.55)' : '#94a3b8'}; margin-bottom:16px; }
+  .time-display { font-size:14.5px; color:${theme ? 'rgba(255,255,255,0.45)' : '#64748b'}; margin-bottom:26px; font-weight:500; font-variant-numeric:tabular-nums; }
   .workspace-hint {
-    background:rgba(56,189,248,0.1); border:1px solid rgba(56,189,248,0.25); border-radius:12px;
-    padding:8px 16px; margin-bottom:24px; font-size:13px; color:#bae6fd;
+    background:rgba(56,189,248,0.12); border:1px solid rgba(56,189,248,0.3); border-radius:12px;
+    padding:8px 16px; margin-bottom:22px; font-size:13px; color:#bae6fd;
     display:flex; align-items:center; justify-content:center; gap:8px;
   }
-  .buttons { display:flex; gap:12px; justify-content:center; flex-wrap:wrap; }
-  button { padding:13px 28px; font-size:15px; font-weight:600; border:none; border-radius:50px; cursor:pointer; transition:all 0.2s ease; }
-  button:hover { transform:translateY(-2px); box-shadow:0 10px 20px rgba(0,0,0,0.3); }
-  button:active { transform:translateY(0); }
-  .btn-done { background:${theme ? theme.btnDone : 'linear-gradient(135deg,#10b981,#059669)'}; color:white; box-shadow:0 4px 14px rgba(0,0,0,0.3); }
-  .btn-snooze { background:rgba(255,255,255,0.1); color:${theme ? theme.bodyColor : '#e2e8f0'}; border:1px solid rgba(255,255,255,0.2); }
-  .btn-snooze:hover { background:rgba(255,255,255,0.2); }
+  .buttons {
+    display:flex; gap:12px; justify-content:center; flex-wrap:wrap;
+    position: relative; z-index: 1001 !important; pointer-events: auto !important;
+    -webkit-app-region: no-drag !important;
+  }
+  button {
+    padding:13px 26px; font-size:15px; font-weight:600; border:none; border-radius:50px;
+    cursor:pointer !important; transition:all 0.18s ease; outline:none;
+    display:inline-flex; align-items:center; justify-content:center; gap:8px;
+    position: relative; z-index: 1002 !important; pointer-events: auto !important;
+    -webkit-app-region: no-drag !important;
+  }
+  button:hover { transform:translateY(-2px); box-shadow:0 10px 24px rgba(0,0,0,0.35); }
+  button:active { transform:translateY(0); filter:brightness(0.95); }
+  .btn-done { background:${theme ? theme.btnDone : 'linear-gradient(135deg,#10b981,#059669)'}; color:white; box-shadow:0 4px 16px rgba(16,185,129,0.35); }
+  .btn-meet { background:linear-gradient(135deg,#0284c7,#0369a1); color:white; box-shadow:0 4px 16px rgba(2,132,199,0.35); }
+  .btn-snooze { background:rgba(255,255,255,0.12); color:${theme ? theme.bodyColor : '#e2e8f0'}; border:1px solid rgba(255,255,255,0.22); }
+  .btn-snooze:hover { background:rgba(255,255,255,0.22); }
+  .btn-dismiss { background:rgba(239,68,68,0.15); color:#fca5a5; border:1px solid rgba(239,68,68,0.3); }
+  .btn-dismiss:hover { background:rgba(239,68,68,0.28); color:#fee2e2; }
   .theme-label { position:fixed; bottom:16px; right:16px; font-size:11px; opacity:0.4; letter-spacing:0.5px; }
   .progress-bar {
     position:fixed; bottom:0; left:0; height:5px;
@@ -403,41 +455,116 @@ ${getThemeDecorationHTML(themeKey)}
   ${isMinimizing ? `<div class="workspace-hint">🪟 Workspace layout preserved • Windows will restore when you click Done</div>` : ''}
   <p class="time-display" id="clock"></p>
   <div class="buttons">
+    ${reminder.meeting_link ? `
+      <button class="btn-meet" data-action="join-meeting" data-url="${reminder.meeting_link.replace(/"/g, '&quot;')}" onclick="joinMeeting('${reminder.meeting_link.replace(/'/g, "\\'")}')">🔗 Join Meeting</button>
+    ` : ''}
     ${isMinimizing ? `
-      <button class="btn-done" onclick="dismiss('completed-restore')">✅ Done & Restore Windows</button>
-      <button class="btn-snooze" onclick="dismiss('completed')">Done (Stay Minimized)</button>
+      <button class="btn-done" data-action="completed-restore" onclick="dismiss('completed-restore')">✅ Done & Restore Windows</button>
+      <button class="btn-snooze" data-action="completed" onclick="dismiss('completed')">Done (Stay Minimized)</button>
     ` : `
-      <button class="btn-done" onclick="dismiss('completed')">✅ Done</button>
+      <button class="btn-done" data-action="completed" onclick="dismiss('completed')">✅ Done</button>
     `}
-    <button class="btn-snooze" onclick="dismiss('snooze5')">⏱ 5 min</button>
-    <button class="btn-snooze" onclick="dismiss('snooze10')">⏱ 10 min</button>
+    <button class="btn-snooze" data-action="snooze5" onclick="dismiss('snooze5')">⏱ 5 min</button>
+    <button class="btn-snooze" data-action="snooze10" onclick="dismiss('snooze10')">⏱ 10 min</button>
+    <button class="btn-dismiss" data-action="dismiss" onclick="dismiss('dismiss')" title="Close overlay">✕ Dismiss</button>
   </div>
 </div>
 ${theme ? `<div class="theme-label">🎨 ${theme.name} Theme</div>` : ''}
 <div class="progress-bar"></div>
 
 <script>
-  const { ipcRenderer } = require('electron');
+  let ipcRenderer = null;
+  try {
+    const electron = require('electron');
+    ipcRenderer = electron.ipcRenderer;
+  } catch (e) {
+    console.warn('Could not require electron:', e);
+  }
+
+  // Safe reminder ID passed as a valid JSON string or literal
+  const reminderId = ${JSON.stringify(reminder.id != null ? reminder.id : 0)};
+  let isDismissed = false;
+
+  function dismiss(action) {
+    if (isDismissed) return;
+    isDismissed = true;
+
+    try {
+      if (ipcRenderer) {
+        ipcRenderer.send('overlay-dismiss', { action: action, reminderId: reminderId });
+      }
+    } catch (e) {
+      console.error('Error sending overlay-dismiss IPC:', e);
+    }
+
+    // Direct window close backup guarantee
+    setTimeout(() => {
+      try { window.close(); } catch (e) {}
+    }, 120);
+  }
+
+  function joinMeeting(url) {
+    if (!url) return;
+    try {
+      if (ipcRenderer) {
+        ipcRenderer.invoke('open-external-url', url);
+      } else {
+        window.open(url, '_blank');
+      }
+    } catch (e) {
+      console.error('Error opening meeting URL:', e);
+    }
+  }
+
+  // Bind click handlers to all buttons explicitly
+  document.addEventListener('DOMContentLoaded', () => {
+    document.querySelectorAll('button[data-action]').forEach(btn => {
+      btn.addEventListener('click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        const act = btn.getAttribute('data-action');
+        if (act === 'join-meeting') {
+          joinMeeting(btn.getAttribute('data-url'));
+        } else {
+          dismiss(act);
+        }
+      });
+    });
+  });
+
+  // Keyboard navigation: Escape or Enter to dismiss
+  window.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+      dismiss('dismiss');
+    } else if (e.key === 'Enter') {
+      dismiss('${isMinimizing ? 'completed-restore' : 'completed'}');
+    }
+  });
 
   // Clock
   function updateClock() {
-    const now = new Date();
-    document.getElementById('clock').textContent = now.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+    const el = document.getElementById('clock');
+    if (el) {
+      const now = new Date();
+      el.textContent = now.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+    }
   }
   updateClock();
   setInterval(updateClock, 1000);
 
-  // Play audio synthesizer
+  // Audio synthesizer
   if (${soundEnabled}) {
     playSynthesizerSound('${soundType}');
   }
 
   function playSynthesizerSound(type) {
     try {
-      const AudioContext = window.AudioContext || window.webkitAudioContext;
-      if (!AudioContext) return;
-      const ctx = new AudioContext();
-
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx) return;
+      const ctx = new AudioCtx();
+      if (ctx.state === 'suspended') {
+        ctx.resume();
+      }
       if (type === 'bell') {
         playHarmonic(ctx, 440, 2.5);
       } else if (type === 'zen') {
@@ -446,7 +573,6 @@ ${theme ? `<div class="theme-label">🎨 ${theme.name} Theme</div>` : ''}
         playTone(ctx, 523.25, 0.15, 0);
         playTone(ctx, 659.25, 0.3, 0.2);
       } else {
-        // 'chime' default 3-note ascending
         playTone(ctx, 523.25, 0.2, 0);
         playTone(ctx, 659.25, 0.2, 0.22);
         playTone(ctx, 783.99, 0.6, 0.44);
@@ -461,11 +587,9 @@ ${theme ? `<div class="theme-label">🎨 ${theme.name} Theme</div>` : ''}
     const gain = ctx.createGain();
     osc.type = 'sine';
     osc.frequency.setValueAtTime(freq, ctx.currentTime + delay);
-
     gain.gain.setValueAtTime(0.001, ctx.currentTime + delay);
     gain.gain.exponentialRampToValueAtTime(0.3, ctx.currentTime + delay + 0.05);
     gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + delay + duration);
-
     osc.connect(gain);
     gain.connect(ctx.destination);
     osc.start(ctx.currentTime + delay);
@@ -487,11 +611,11 @@ ${theme ? `<div class="theme-label">🎨 ${theme.name} Theme</div>` : ''}
     });
   }
 
-  function dismiss(action) {
-    ipcRenderer.send('overlay-dismiss', { action, reminderId: ${reminder.id || 0} });
+  if (ipcRenderer) {
+    ipcRenderer.on('close-overlay', () => {
+      try { window.close(); } catch(e) {}
+    });
   }
-
-  ipcRenderer.on('close-overlay', () => window.close());
 </script>
 </body>
 </html>`;
@@ -510,6 +634,7 @@ module.exports = {
   getWorkspaceStatus,
   lockScreen,
   showReminderOverlay,
+  generateOverlayHTML,
   playNotificationSound,
   closeAllOverlays
 };

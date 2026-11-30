@@ -459,6 +459,7 @@ const App = {
             <div class="event-reminder-info">🔔 ${ev.reminder_offset}m before</div>
             <div class="event-actions">
               ${meetBtn}
+              <button class="btn-icon" title="Test Full Screen Alert" onclick="App.testEventReminder(${ev.id})">🔔</button>
               <button class="btn-icon" title="Toggle Done" onclick="App.toggleEventCompleted(${ev.id})">${ev.is_completed ? '↩' : '✓'}</button>
               <button class="btn-icon" title="Edit" onclick="App.openEventModal(${ev.id})">✏️</button>
             </div>
@@ -775,6 +776,7 @@ const App = {
               </button>
             </div>
             <div class="all-event-right-actions">
+              <button class="btn-icon" title="Test Full Screen Alert" style="width:28px; height:28px; font-size:12px;" onclick="event.stopPropagation(); App.testEventReminder(${ev.id})">🔔</button>
               <button class="btn-icon" title="Edit Event" style="width:28px; height:28px; font-size:12px;" onclick="event.stopPropagation(); App.openEventModal(${ev.id})">✏️</button>
               <button class="btn-icon danger" title="Delete Event" style="width:28px; height:28px; font-size:12px;" onclick="event.stopPropagation(); App.deleteEvent(${ev.id})">🗑</button>
             </div>
@@ -954,6 +956,16 @@ const App = {
       this.toast('Opening meeting link...', 'info');
     } else {
       this.toast('Invalid URL link format', 'error');
+    }
+  },
+
+  async testEventReminder(id) {
+    this.toast('Triggering full screen event alert...', 'info');
+    try {
+      await ipcRenderer.invoke('test-event-reminder', id);
+    } catch (e) {
+      console.error('test-event-reminder error:', e);
+      this.toast('Failed to trigger alert preview: ' + (e.message || e), 'error');
     }
   },
 
@@ -1510,7 +1522,15 @@ const App = {
 
     ipcRenderer.on('events-updated', async () => {
       await this.loadEvents();
+      this.renderCalendarView();
       this.renderDashboard();
+    });
+
+    ipcRenderer.on('event-completed', async () => {
+      await this.loadEvents();
+      this.renderCalendarView();
+      this.renderDashboard();
+      this.toast('Event completed from alert! ✅', 'success');
     });
 
     ipcRenderer.on('overlay-theme-changed', (_, theme) => {

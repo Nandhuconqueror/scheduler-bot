@@ -8,7 +8,7 @@ const { initDB, getAllReminders, getReminderById, createReminder, updateReminder
         getWeeklyReport, exportData, importData, getTeamTemplates, applyTeamTemplate,
         updateLastLogStatus } = require('./database');
 const { startAllSchedulers, scheduleReminder, cancelReminder, restartReminder,
-        snoozeReminder, scheduleEventReminder, cancelEventReminder,
+        snoozeReminder, scheduleEventReminder, cancelEventReminder, snoozeEventReminder,
         getSchedulerStatus, setMainWindow, setOverlayCallback, getNextFireTime,
         startLunchMode, endLunchMode, getLunchStatus, isLunchModeActive } = require('./scheduler');
 const { showReminderOverlay, minimizeAllWindows, restoreWorkspaceWindows, getWorkspaceStatus, lockScreen, playNotificationSound, closeAllOverlays } = require('./systemActions');
@@ -151,6 +151,8 @@ async function handleReminderOverlay(reminder) {
   try {
     if (reminder.action === 'minimize_all') {
       await minimizeAllWindows();
+      // Brief pause to allow Windows Shell to complete window minimization before opening overlay
+      await new Promise(r => setTimeout(r, 220));
     }
     // Phase 5: read user's chosen overlay theme
     const overlayTheme = getSetting('overlay_theme') || 'default';
@@ -456,6 +458,25 @@ ipcMain.on('overlay-dismiss', async (_, { action, reminderId }) => {
 
   if (String(reminderId).startsWith('ev-')) {
     // Event reminder dismissal
+    const eventId = Number(String(reminderId).replace('ev-', ''));
+    if (action === 'completed' || action === 'completed-restore') {
+      try {
+        toggleEventCompleted(eventId);
+      } catch (err) {
+        console.warn('Error completing event from overlay:', err);
+      }
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        mainWindow.webContents.send('events-updated');
+        mainWindow.webContents.send('event-completed', eventId);
+      }
+    } else if (action && action.startsWith('snooze')) {
+      const mins = parseInt(action.replace('snooze', '')) || 5;
+      try {
+        snoozeEventReminder(eventId, mins);
+      } catch (err) {
+        console.warn('Error snoozing event from overlay:', err);
+      }
+    }
     if (mainWindow && !mainWindow.isDestroyed()) {
       mainWindow.webContents.send('workspace-status-changed');
     }
@@ -478,8 +499,55 @@ ipcMain.on('overlay-dismiss', async (_, { action, reminderId }) => {
 
 // Test reminder
 ipcMain.handle('test-reminder', (_, reminderId) => {
-  const r = getReminderById(Number(reminderId));
+  let r = getReminderById(Number(reminderId));
+  if (!r) {
+    const reminders = getAllReminders();
+    r = reminders.find(rem => rem.id === Number(reminderId)) || reminders[0] || {
+      id: 1,
+      name: '💧 Water Break',
+      description: 'Take a sip of water and stretch your legs!',
+      category: 'Health',
+      type: 'water_break',
+      action: 'notify',
+      sound_enabled: 1,
+      sound_file: 'chime'
+    };
+  }
   if (r) handleReminderOverlay(r);
+  return true;
+});
+
+// Test event reminder
+ipcMain.handle('test-event-reminder', (_, eventId) => {
+  let ev = getEventById(Number(eventId));
+  if (!ev) {
+    const allEvs = getAllEvents();
+    ev = (allEvs && allEvs.length > 0) ? (allEvs.find(e => e.id === Number(eventId)) || allEvs[0]) : {
+      id: 1,
+      title: 'Sync & Planning Meeting',
+      description: 'Team project status check and action items',
+      event_date: new Date().toISOString().split('T')[0],
+      start_time: '14:00',
+      event_type: 'Meeting',
+      meeting_link: 'https://meet.google.com/demo-meet',
+      action: 'notify',
+      sound_file: 'bell'
+    };
+  }
+  if (ev) {
+    const pseudoReminder = {
+      id: `ev-${ev.id}`,
+      name: `📅 ${ev.title}`,
+      description: `Upcoming ${ev.event_type} at ${ev.start_time}${ev.meeting_link ? ' — ' + ev.meeting_link : ''}`,
+      type: 'event_reminder',
+      event_type: ev.event_type,
+      action: ev.action || 'notify',
+      sound_file: ev.sound_file || 'bell',
+      sound_enabled: 1,
+      meeting_link: ev.meeting_link
+    };
+    handleReminderOverlay(pseudoReminder);
+  }
   return true;
 });
 

@@ -165,7 +165,7 @@ async function executeReminderAction(reminder) {
 
   let actionTaken = reminder.action;
 
-  // Show overlay FIRST
+  // Show overlay (handleReminderOverlay in main.js handles minimize_all if configured)
   if (overlayCallback) {
     try {
       overlayCallback(reminder);
@@ -174,17 +174,9 @@ async function executeReminderAction(reminder) {
     }
   }
 
-  // Then execute system action
-  switch (reminder.action) {
-    case 'minimize_all':
-      await minimizeAllWindows();
-      break;
-    case 'lock_screen':
-      setTimeout(() => lockScreen(), 3000);
-      break;
-    case 'notify':
-    default:
-      break;
+  // Handle remaining actions (lock_screen)
+  if (reminder.action === 'lock_screen') {
+    setTimeout(() => lockScreen(), 3000);
   }
 
   logReminderTrigger(reminder.id, actionTaken, 'triggered');
@@ -285,9 +277,7 @@ async function executeEventReminderAction(event) {
     overlayCallback(pseudoReminder);
   }
 
-  if (event.action === 'minimize_all') {
-    await minimizeAllWindows();
-  } else if (event.action === 'lock_screen') {
+  if (event.action === 'lock_screen') {
     setTimeout(() => lockScreen(), 3000);
   }
 
@@ -340,6 +330,20 @@ function snoozeReminder(reminderId, minutes) {
   timers.set(reminderId, { timer, nextFire: new Date(Date.now() + ms) });
 }
 
+function snoozeEventReminder(eventId, minutes) {
+  const numId = Number(eventId);
+  cancelEventReminder(numId);
+  const ev = getEventById(numId);
+  if (!ev || ev.is_completed) return;
+
+  const ms = minutes * 60000;
+  const timer = setTimeout(async () => {
+    await executeEventReminderAction(ev);
+  }, ms);
+
+  eventTimers.set(numId, { timer, nextFire: new Date(Date.now() + ms) });
+}
+
 module.exports = {
   startAllSchedulers,
   scheduleReminder,
@@ -348,6 +352,7 @@ module.exports = {
   snoozeReminder,
   scheduleEventReminder,
   cancelEventReminder,
+  snoozeEventReminder,
   getSchedulerStatus,
   setMainWindow,
   setOverlayCallback,
