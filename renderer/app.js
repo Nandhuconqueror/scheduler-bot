@@ -24,6 +24,7 @@ const State = {
   appVersion: '1.1.0',
   updateInfo: null,
   downloadedUpdatePath: null,
+  profile: null,
 
   // Calendar State
   calendarDate: new Date(), // current viewing month/year
@@ -136,6 +137,7 @@ const App = {
     await this.loadReminders();
     await this.loadEvents();
     await this.loadTodos();
+    await this.loadProfile();
 
     this.renderDashboard();
     await this.updateWorkspaceStatusUI();
@@ -254,6 +256,7 @@ const App = {
     if (page === 'reports') this.loadWeeklyReports();
     if (page === 'team') this.loadTeamTemplates();
     if (page === 'logs') this.loadLogs();
+    if (page === 'profile') this.renderProfilePage();
     if (page === 'settings') this.loadSettingsPage();
   },
 
@@ -432,41 +435,241 @@ const App = {
   },
 
   // ── Dashboard ────────────────────────────────────────────────────
+  focusTimer: {
+    durationMins: 15,
+    remainingSecs: 900,
+    running: false,
+    intervalId: null,
+    modes: [
+      { mins: 15, label: 'BREATHE' },
+      { mins: 25, label: 'FOCUS' },
+      { mins: 5, label: 'MICRO BREAK' }
+    ],
+    modeIdx: 0
+  },
+
+  dashboardAnalyticsTab: 'breaks',
+
   renderDashboard() {
     this.updateDashboardStats();
     this.renderDashboardEvents();
     this.renderDashboardTodos();
     this.renderDashboardCards();
     this.renderUpcoming();
+    this.renderDashboardAnalyticsChart();
+    this.renderFocusTimerUI();
+  },
+
+  toggleBentoAccordion(accId) {
+    const el = document.getElementById(accId);
+    if (!el) return;
+    el.classList.toggle('open');
+    const chev = el.querySelector('.bento-acc-chevron');
+    if (chev) chev.textContent = el.classList.contains('open') ? '⌃' : '⌄';
+  },
+
+  setDashboardAnalyticsTab(tab) {
+    this.dashboardAnalyticsTab = tab;
+    document.querySelectorAll('#bento-analytics-tabs .bento-tab').forEach(btn => {
+      btn.classList.toggle('active', btn.dataset.tab === tab);
+    });
+    const chartEl = document.getElementById('dash-weekly-chart');
+    const upEl = document.getElementById('upcoming-list');
+    const lblEl = document.getElementById('bento-chart-label');
+
+    if (tab === 'upcoming') {
+      if (chartEl) chartEl.style.display = 'none';
+      if (upEl) upEl.style.display = 'flex';
+      if (lblEl) lblEl.textContent = 'Upcoming Breaks Today';
+    } else {
+      if (chartEl) chartEl.style.display = 'flex';
+      if (upEl) upEl.style.display = 'none';
+      const labels = { breaks: 'Breaks Taken', events: 'Scheduled Events', todos: 'Todo Tasks' };
+      if (lblEl) lblEl.textContent = labels[tab] || 'Breaks Taken';
+      this.renderDashboardAnalyticsChart();
+    }
+  },
+
+  async renderDashboardAnalyticsChart() {
+    const chartEl = document.getElementById('dash-weekly-chart');
+    if (!chartEl) return;
+
+    const dayNames = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+    const todayJsDay = new Date().getDay(); // 0=Sun..6=Sat
+    const todayIdx = todayJsDay === 0 ? 6 : todayJsDay - 1;
+    let values = [0, 0, 0, 0, 0, 0, 0];
+
+    try {
+      if (this.dashboardAnalyticsTab === 'breaks') {
+        const rep = await ipcRenderer.invoke('get-weekly-report');
+        const stats = rep?.dailyStats || [];
+        stats.forEach(row => {
+          const d = new Date(row.log_date + 'T00:00:00');
+          const idx = d.getDay() === 0 ? 6 : d.getDay() - 1;
+          values[idx] = (values[idx] || 0) + (row.completed_count || row.total_triggers || 0);
+        });
+        if (rep?.summary?.complianceRate != null) {
+          const compEl = document.getElementById('stat-compliance');
+          if (compEl) compEl.textContent = `${rep.summary.complianceRate}%`;
+        }
+      } else if (this.dashboardAnalyticsTab === 'events') {
+        State.events.forEach(ev => {
+          const d = new Date(ev.event_date + 'T00:00:00');
+          if (!isNaN(d)) {
+            const idx = d.getDay() === 0 ? 6 : d.getDay() - 1;
+            values[idx] += 1;
+          }
+        });
+      } else if (this.dashboardAnalyticsTab === 'todos') {
+        State.todos.forEach(t => {
+          const dateStr = t.due_date || (t.created_at ? t.created_at.split(' ')[0] : '');
+          const d = dateStr ? new Date(dateStr + 'T00:00:00') : new Date();
+          if (!isNaN(d)) {
+            const idx = d.getDay() === 0 ? 6 : d.getDay() - 1;
+            values[idx] += 1;
+          }
+        });
+      }
+    } catch (e) {}
+
+    const maxVal = Math.max(...values, 1);
+    const todayVal = values[todayIdx] || 0;
+
+    chartEl.innerHTML = `
+      <div class="bento-bars-wrap">
+        ${dayNames.map((name, idx) => {
+          const val = values[idx] || 0;
+          const pct = Math.max(12, Math.round((val / maxVal) * 100));
+          const isToday = idx === todayIdx;
+          return `
+            <div class="bento-bar-col ${isToday ? 'is-today' : ''}" title="${name}: ${val}">
+              <div class="bento-bar-track">
+                <div class="bento-bar-fill" style="height:${val === 0 ? 14 : pct}%;"></div>
+              </div>
+              <span class="bento-bar-day">${name}</span>
+            </div>
+          `;
+        }).join('')}
+      </div>
+      <div class="bento-chart-peak-pill">${todayVal}</div>
+    `;
+  },
+
+  cycleFocusDuration() {
+    this.pauseFocusTimer();
+    this.focusTimer.modeIdx = (this.focusTimer.modeIdx + 1) % this.focusTimer.modes.length;
+    const mode = this.focusTimer.modes[this.focusTimer.modeIdx];
+    this.focusTimer.durationMins = mode.mins;
+    this.focusTimer.remainingSecs = mode.mins * 60;
+    this.renderFocusTimerUI();
+  },
+
+  startFocusTimer() {
+    if (this.focusTimer.running) return;
+    this.focusTimer.running = true;
+    this.focusTimer.intervalId = setInterval(() => {
+      if (this.focusTimer.remainingSecs > 0) {
+        this.focusTimer.remainingSecs--;
+        this.renderFocusTimerUI();
+      } else {
+        this.pauseFocusTimer();
+        AudioPlayer.play('chime');
+        this.toast(`⏰ ${this.focusTimer.modes[this.focusTimer.modeIdx].label} session complete!`, 'success');
+        this.resetFocusTimer();
+      }
+    }, 1000);
+    this.renderFocusTimerUI();
+  },
+
+  pauseFocusTimer() {
+    this.focusTimer.running = false;
+    if (this.focusTimer.intervalId) {
+      clearInterval(this.focusTimer.intervalId);
+      this.focusTimer.intervalId = null;
+    }
+    this.renderFocusTimerUI();
+  },
+
+  resetFocusTimer() {
+    this.pauseFocusTimer();
+    const mode = this.focusTimer.modes[this.focusTimer.modeIdx];
+    this.focusTimer.durationMins = mode.mins;
+    this.focusTimer.remainingSecs = mode.mins * 60;
+    this.renderFocusTimerUI();
+  },
+
+  renderFocusTimerUI() {
+    const disp = document.getElementById('focus-timer-display');
+    const lbl = document.getElementById('focus-timer-mode');
+    const ring = document.getElementById('focus-ring-circle');
+    const totalSecs = this.focusTimer.durationMins * 60;
+    const mins = Math.floor(this.focusTimer.remainingSecs / 60);
+    const secs = this.focusTimer.remainingSecs % 60;
+    if (disp) disp.textContent = `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+    if (lbl) lbl.textContent = this.focusTimer.modes[this.focusTimer.modeIdx].label;
+    if (ring) {
+      const circumference = 402.12;
+      const ratio = totalSecs > 0 ? this.focusTimer.remainingSecs / totalSecs : 1;
+      ring.style.strokeDashoffset = String(circumference * (1 - ratio));
+    }
   },
 
   updateDashboardStats() {
     const total = State.reminders.length;
     const active = State.reminders.filter(r => r.active).length;
 
-    document.getElementById('stat-total').textContent = total;
-    document.getElementById('active-count-label').textContent = `${active} active`;
-    document.getElementById('badge-active').textContent = active;
+    const statTotal = document.getElementById('stat-total');
+    if (statTotal) statTotal.textContent = active;
+    const activeLbl = document.getElementById('active-count-label');
+    if (activeLbl) activeLbl.textContent = `(${active} active)`;
+    const badgeActive = document.getElementById('badge-active');
+    if (badgeActive) badgeActive.textContent = active;
 
-    const todayStr = new Date().toISOString().split('T')[0];
+    const todayStr = this.getLocalDateStr();
     const todayEvents = State.events.filter(e => e.event_date === todayStr);
-    document.getElementById('stat-events-today').textContent = todayEvents.length;
+    const statEvents = document.getElementById('stat-events-today');
+    if (statEvents) statEvents.textContent = todayEvents.length;
+
+    const todosTotal = State.todos.length;
+    const todosDone = State.todos.filter(t => t.is_completed).length;
+    const statTodosDone = document.getElementById('stat-todos-done');
+    if (statTodosDone) statTodosDone.textContent = todosDone;
+
+    // Update 3 Bento progress bars
+    const activePct = total > 0 ? Math.round((active / total) * 100) : 100;
+    const todosPct = todosTotal > 0 ? Math.round((todosDone / todosTotal) * 100) : 0;
+    const evDone = todayEvents.filter(e => e.is_completed).length;
+    const evPct = todayEvents.length > 0 ? Math.round((evDone / todayEvents.length) * 100) : 100;
+
+    const setProg = (barId, pctId, pct) => {
+      const bar = document.getElementById(barId);
+      const txt = document.getElementById(pctId);
+      if (bar) bar.style.width = `${Math.max(18, pct)}%`;
+      if (txt) txt.textContent = `${pct}%`;
+    };
+    setProg('prog-breaks-bar', 'prog-breaks-pct', activePct);
+    setProg('prog-todos-bar', 'prog-todos-pct', todosPct);
+    setProg('prog-events-bar', 'prog-events-pct', evPct);
 
     const upcoming = State.reminders
       .filter(r => r.active && r.nextFire)
       .sort((a, b) => new Date(a.nextFire) - new Date(b.nextFire));
 
-    if (upcoming.length > 0) {
-      const next = new Date(upcoming[0].nextFire);
-      document.getElementById('stat-next').textContent = next.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' });
-    } else {
-      document.getElementById('stat-next').textContent = '--:--';
+    const statNext = document.getElementById('stat-next');
+    if (statNext) {
+      if (upcoming.length > 0) {
+        const next = new Date(upcoming[0].nextFire);
+        statNext.textContent = next.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' });
+      } else {
+        statNext.textContent = '--:--';
+      }
     }
 
     ipcRenderer.invoke('get-logs').then(logs => {
       const today = new Date().toDateString();
       const todayCount = logs.filter(l => new Date(l.triggered_at).toDateString() === today).length;
-      document.getElementById('stat-today').textContent = todayCount;
+      const statToday = document.getElementById('stat-today');
+      if (statToday) statToday.textContent = todayCount;
     }).catch(() => {});
   },
 
@@ -474,44 +677,26 @@ const App = {
     const container = document.getElementById('dashboard-events-list');
     if (!container) return;
 
-    const todayStr = new Date().toISOString().split('T')[0];
+    const todayStr = this.getLocalDateStr();
     const todayEvents = State.events
       .filter(e => e.event_date === todayStr)
       .sort((a, b) => a.start_time.localeCompare(b.start_time));
 
     if (todayEvents.length === 0) {
-      container.innerHTML = `
-        <div class="empty-state" style="grid-column:1/-1; padding:24px;">
-          No events scheduled for today. Click <strong>"+ Add Event"</strong> above to schedule a meeting!
-        </div>
-      `;
+      container.innerHTML = `<div class="bento-mini-empty">No events scheduled for today.</div>`;
       return;
     }
 
     container.innerHTML = todayEvents.map(ev => {
-      const typeClass = `type-${ev.event_type.split(' ')[0]}`;
-      const completedClass = ev.is_completed ? 'completed' : '';
-      const meetBtn = ev.meeting_link
-        ? `<button class="btn-meet" onclick="App.openMeetingLink('${this.escHtml(ev.meeting_link)}')">🔗 Join Meeting</button>`
-        : '';
-
+      const completedClass = ev.is_completed ? 'is-done' : '';
       return `
-        <div class="event-card ${completedClass} animate-in">
-          <div class="event-header">
-            <span class="event-type-badge ${typeClass}">${this.escHtml(ev.event_type)}</span>
-            <span class="event-time-badge">⏰ ${ev.start_time}${ev.end_time ? ' – ' + ev.end_time : ''}</span>
+        <div class="bento-habit-row ${completedClass}">
+          <div class="bento-habit-icon">📅</div>
+          <div class="bento-habit-info" onclick="App.openEventModal(${ev.id})" style="cursor:pointer;">
+            <div class="bento-habit-title">${this.escHtml(ev.title)}</div>
+            <div class="bento-habit-sub">${ev.start_time}${ev.end_time ? ' – ' + ev.end_time : ''} • ${this.escHtml(ev.event_type)}</div>
           </div>
-          <div class="event-title">${this.escHtml(ev.title)}</div>
-          <div class="event-desc">${this.escHtml(ev.description || 'No notes provided')}</div>
-          <div class="event-footer">
-            <div class="event-reminder-info">🔔 ${ev.reminder_offset}m before</div>
-            <div class="event-actions">
-              ${meetBtn}
-              <button class="btn-icon" title="Test Full Screen Alert" onclick="App.testEventReminder(${ev.id})">🔔</button>
-              <button class="btn-icon" title="Toggle Done" onclick="App.toggleEventCompleted(${ev.id})">${ev.is_completed ? '↩' : '✓'}</button>
-              <button class="btn-icon" title="Edit" onclick="App.openEventModal(${ev.id})">✏️</button>
-            </div>
-          </div>
+          <button class="bento-mini-icon-btn" title="Toggle Done" onclick="App.toggleEventCompleted(${ev.id})">${ev.is_completed ? '↩' : '✓'}</button>
         </div>
       `;
     }).join('');
@@ -523,27 +708,22 @@ const App = {
     const active = State.reminders.filter(r => r.active);
 
     if (active.length === 0) {
-      container.innerHTML = '<div class="empty-state" style="grid-column:1/-1">No active routines yet. Click "+ New Reminder" to get started!</div>';
+      container.innerHTML = '<div class="bento-mini-empty">No active routines yet.</div>';
       return;
     }
 
     container.innerHTML = active.map(r => {
-      const nextFire = r.nextFire ? new Date(r.nextFire).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }) : '—';
       const cat = r.category || 'Health';
-      const actionLabel = this.getActionLabel(r.action);
-      return `<div class="reminder-card animate-in">
-        <div class="rc-header">
-          <span class="rc-name">${this.escHtml(r.name)}</span>
-          <span class="cat-pill cat-${cat}">${cat}</span>
+      return `
+        <div class="bento-habit-row" onclick="App.testReminder(${r.id})" style="cursor:pointer;" title="Click to preview reminder">
+          <div class="bento-habit-icon">${this.getCategoryEmoji(cat)}</div>
+          <div class="bento-habit-info">
+            <div class="bento-habit-title">${this.escHtml(r.name)}</div>
+            <div class="bento-habit-sub">Every ${r.interval_minutes}m • ${r.start_time}–${r.end_time}</div>
+          </div>
+          <span class="bento-habit-dots">•••</span>
         </div>
-        <div class="rc-desc">${this.escHtml(r.description || '—')}</div>
-        <div class="rc-meta">
-          <span class="rc-meta-item">🔄 Every ${r.interval_minutes}m</span>
-          <span class="rc-meta-item">⏰ ${r.start_time}–${r.end_time}</span>
-          <span class="rc-meta-item">${actionLabel}</span>
-          <span class="rc-meta-item" style="color:var(--green)">▶ ${nextFire}</span>
-        </div>
-      </div>`;
+      `;
     }).join('');
   },
 
@@ -1430,6 +1610,181 @@ const App = {
     this.toast('Opening GitHub Releases in browser...', 'info');
   },
 
+  // ── User Profile & Mandatory Onboarding ──────────────────────────
+  async loadProfile() {
+    try {
+      State.profile = await ipcRenderer.invoke('get-profile');
+      this.renderProfileUI();
+      if (!State.profile || !State.profile.first_name || !State.profile.last_name || !State.profile.role || !State.profile.profile_completed) {
+        this.openOnboardingModal();
+      }
+    } catch (e) {
+      console.warn('Error loading profile:', e);
+    }
+  },
+
+  openOnboardingModal() {
+    const overlay = document.getElementById('onboarding-modal-overlay');
+    if (overlay) {
+      if (State.profile) {
+        const fn = document.getElementById('ob-first-name');
+        const ln = document.getElementById('ob-last-name');
+        const rl = document.getElementById('ob-role');
+        if (fn && State.profile.first_name) fn.value = State.profile.first_name;
+        if (ln && State.profile.last_name) ln.value = State.profile.last_name;
+        if (rl && State.profile.role) rl.value = State.profile.role;
+      }
+      overlay.classList.add('open');
+      setTimeout(() => document.getElementById('ob-first-name')?.focus(), 120);
+    }
+  },
+
+  async saveOnboardingProfile() {
+    const firstName = document.getElementById('ob-first-name')?.value.trim() || '';
+    const lastName = document.getElementById('ob-last-name')?.value.trim() || '';
+    const role = document.getElementById('ob-role')?.value.trim() || '';
+
+    if (!firstName) { this.toast('Please enter your First Name', 'error'); document.getElementById('ob-first-name')?.focus(); return; }
+    if (!lastName) { this.toast('Please enter your Last Name', 'error'); document.getElementById('ob-last-name')?.focus(); return; }
+    if (!role) { this.toast('Please enter your Role', 'error'); document.getElementById('ob-role')?.focus(); return; }
+
+    try {
+      const existing = State.profile || {};
+      State.profile = await ipcRenderer.invoke('save-profile', {
+        ...existing,
+        first_name: firstName,
+        last_name: lastName,
+        role
+      });
+      document.getElementById('onboarding-modal-overlay')?.classList.remove('open');
+      this.renderProfileUI();
+      this.renderProfilePage();
+      this.toast(`Welcome, ${firstName}! Your profile is ready.`, 'success');
+    } catch (e) {
+      console.error('saveOnboardingProfile error:', e);
+      this.toast('Failed to save profile: ' + (e.message || e), 'error');
+    }
+  },
+
+  renderProfileUI() {
+    const p = State.profile;
+    const initials = p && p.first_name
+      ? `${(p.first_name[0] || '').toUpperCase()}${(p.last_name?.[0] || '').toUpperCase()}`
+      : 'U';
+    const fullName = p && p.first_name ? `${p.first_name} ${p.last_name || ''}`.trim() : 'Set up Profile';
+    const role = p && p.role ? p.role : 'Click to personalize';
+    const color = (p && p.avatar_color) || '#0078D4';
+
+    const sbAvatar = document.getElementById('sidebar-avatar');
+    const sbName = document.getElementById('sidebar-profile-name');
+    const sbRole = document.getElementById('sidebar-profile-role');
+    if (sbAvatar) {
+      sbAvatar.textContent = initials;
+      sbAvatar.style.background = color;
+    }
+    if (sbName) sbName.textContent = fullName;
+    if (sbRole) sbRole.textContent = role;
+
+    const dashName = document.getElementById('dash-user-name');
+    const dashRole = document.getElementById('dash-user-role');
+    if (dashName) {
+      dashName.textContent = (p && p.first_name) ? p.first_name : 'User';
+    }
+    if (dashRole) {
+      if (p && p.role) {
+        dashRole.textContent = p.role;
+        dashRole.style.display = 'inline-block';
+      } else {
+        dashRole.style.display = 'none';
+      }
+    }
+
+    const heroAvatar = document.getElementById('profile-avatar-lg');
+    const heroName = document.getElementById('profile-hero-name');
+    const heroRole = document.getElementById('profile-hero-role');
+    const heroDept = document.getElementById('profile-hero-dept');
+    const heroBio = document.getElementById('profile-hero-bio');
+
+    if (heroAvatar) {
+      heroAvatar.textContent = initials;
+      heroAvatar.style.background = color;
+    }
+    if (heroName) heroName.textContent = p && p.first_name ? fullName : 'Welcome, User';
+    if (heroRole) heroRole.textContent = p && p.role ? p.role : 'Role not set';
+    if (heroDept) {
+      if (p && p.department) {
+        heroDept.textContent = p.department;
+        heroDept.style.display = 'inline-block';
+      } else {
+        heroDept.style.display = 'none';
+      }
+    }
+    if (heroBio) {
+      heroBio.textContent = (p && p.bio) ? p.bio : 'Add your bio, work email, and schedule preferences below.';
+    }
+  },
+
+  renderProfilePage() {
+    this.renderProfileUI();
+    const p = State.profile || {};
+    const setVal = (id, val) => {
+      const el = document.getElementById(id);
+      if (el) el.value = val || '';
+    };
+    setVal('prof-first-name', p.first_name || '');
+    setVal('prof-last-name', p.last_name || '');
+    setVal('prof-role', p.role || '');
+    setVal('prof-department', p.department || '');
+    setVal('prof-email', p.email || '');
+    setVal('prof-phone', p.phone || '');
+    setVal('prof-work-hours', p.work_hours || '09:00 - 18:15');
+    setVal('prof-bio', p.bio || '');
+    this.selectAvatarColor(p.avatar_color || '#0078D4', false);
+  },
+
+  selectAvatarColor(color, updatePreview = true) {
+    const input = document.getElementById('prof-avatar-color');
+    if (input) input.value = color;
+    document.querySelectorAll('#avatar-color-picker .color-swatch').forEach(btn => {
+      btn.classList.toggle('active', btn.dataset.color === color);
+    });
+    if (updatePreview) {
+      const heroAvatar = document.getElementById('profile-avatar-lg');
+      if (heroAvatar) heroAvatar.style.background = color;
+    }
+  },
+
+  async saveProfileFromPage() {
+    const firstName = document.getElementById('prof-first-name')?.value.trim() || '';
+    const lastName = document.getElementById('prof-last-name')?.value.trim() || '';
+    const role = document.getElementById('prof-role')?.value.trim() || '';
+
+    if (!firstName) { this.toast('First Name is required', 'error'); return; }
+    if (!lastName) { this.toast('Last Name is required', 'error'); return; }
+    if (!role) { this.toast('Role is required', 'error'); return; }
+
+    const data = {
+      first_name: firstName,
+      last_name: lastName,
+      role,
+      department: document.getElementById('prof-department')?.value.trim() || '',
+      email: document.getElementById('prof-email')?.value.trim() || '',
+      phone: document.getElementById('prof-phone')?.value.trim() || '',
+      work_hours: document.getElementById('prof-work-hours')?.value.trim() || '09:00 - 18:15',
+      bio: document.getElementById('prof-bio')?.value.trim() || '',
+      avatar_color: document.getElementById('prof-avatar-color')?.value || '#0078D4'
+    };
+
+    try {
+      State.profile = await ipcRenderer.invoke('save-profile', data);
+      this.renderProfileUI();
+      this.toast('Profile saved successfully! ✅', 'success');
+    } catch (e) {
+      console.error('Save profile error:', e);
+      this.toast('Could not save profile: ' + (e.message || e), 'error');
+    }
+  },
+
   // ── Todo List Module ─────────────────────────────────────────────
   async loadTodos() {
     try {
@@ -1486,38 +1841,19 @@ const App = {
     this.updateTodoBadge();
 
     if (!State.todos || State.todos.length === 0) {
-      container.innerHTML = `
-        <div class="empty-state" style="grid-column:1/-1; padding:22px;">
-          No todo tasks yet. Click <strong>"+ New Todo"</strong> above to add your tasks!
-        </div>
-      `;
+      container.innerHTML = `<div class="bento-todo-dark-empty">No tasks yet. Click <strong>+</strong> below to add a Todo!</div>`;
       return;
     }
 
-    // Show pending tasks first, then recently completed (up to 6 items on dashboard)
-    const sorted = [...State.todos].slice(0, 6);
+    const sorted = [...State.todos].slice(0, 4);
     container.innerHTML = sorted.map(t => {
-      const doneClass = t.is_completed ? 'todo-done' : '';
-      const prioClass = `prio-${(t.priority || 'Medium').toLowerCase()}`;
-      const dueTag = this._formatTodoDueBadge(t.due_date, t.is_completed);
+      const doneClass = t.is_completed ? 'is-done' : '';
+      const prioDot = t.priority === 'High' ? '#FF4438' : (t.priority === 'Medium' ? '#FBBF24' : '#34D399');
       return `
-        <div class="todo-dash-card ${doneClass} animate-in">
-          <label class="todo-check-wrap" onclick="event.stopPropagation()">
-            <input type="checkbox" ${t.is_completed ? 'checked' : ''} onchange="App.toggleTodoCompleted(${t.id})" />
-          </label>
-          <div class="todo-dash-body" onclick="App.openTodoModal(${t.id})" style="cursor:pointer;">
-            <div class="todo-dash-title">${this.escHtml(t.title)}</div>
-            ${t.description ? `<div class="todo-dash-desc">${this.escHtml(t.description)}</div>` : ''}
-            <div class="todo-dash-meta">
-              <span class="todo-prio-pill ${prioClass}">${this.escHtml(t.priority || 'Medium')}</span>
-              <span class="cat-pill cat-${this.escHtml(t.category || 'Work')}">${this.escHtml(t.category || 'Work')}</span>
-              ${dueTag}
-            </div>
-          </div>
-          <div class="todo-dash-actions">
-            <button class="btn-icon" title="Edit Todo" onclick="App.openTodoModal(${t.id})">✏️</button>
-            <button class="btn-icon danger" title="Delete Todo" onclick="App.deleteTodo(${t.id})">🗑</button>
-          </div>
+        <div class="bento-todo-dark-row ${doneClass}">
+          <input type="checkbox" ${t.is_completed ? 'checked' : ''} onchange="App.toggleTodoCompleted(${t.id})" />
+          <span class="bento-todo-dark-title" onclick="App.openTodoModal(${t.id})">${this.escHtml(t.title)}</span>
+          <span class="bento-prio-dot" style="background:${prioDot};" title="${this.escHtml(t.priority || 'Medium')} Priority"></span>
         </div>
       `;
     }).join('');

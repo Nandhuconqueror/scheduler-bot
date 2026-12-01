@@ -67,10 +67,21 @@
           <span class="nav-label">Voice Assistant</span>
           <span class="badge" style="background:rgba(56,189,248,0.2);color:#38bdf8;">Offline</span>
         </button>
+        <button class="nav-item" data-page="profile">
+          <span class="nav-icon">👤</span>
+          <span class="nav-label">Profile</span>
+        </button>
         <button class="nav-item" data-page="settings">
           <span class="nav-icon">⚙️</span>
           <span class="nav-label">Settings</span>
         </button>
+      </div>
+      <div class="sidebar-profile-mini" id="sidebar-profile-card" onclick="App.showPage('profile')" title="View or edit your profile">
+        <div class="sidebar-avatar" id="sidebar-avatar">U</div>
+        <div class="sidebar-profile-info">
+          <div class="sidebar-profile-name" id="sidebar-profile-name">Set up Profile</div>
+          <div class="sidebar-profile-role" id="sidebar-profile-role">Click to personalize</div>
+        </div>
       </div>
       <div class="sidebar-footer">
         <div class="status-dot" id="status-dot"></div>
@@ -81,206 +92,227 @@
     <!-- Content Area -->
     <main class="content">
 
-      <!-- ═══ DASHBOARD ═══════════════════════════════ -->
+      <!-- ═══ DASHBOARD (BENTO WELLNESS & PRODUCTIVITY) ═════════════════ -->
       <div class="page active" id="page-dashboard">
-        <div class="page-header">
-          <div>
-            <h1 class="page-title">Dashboard</h1>
-            <p class="page-subtitle" id="current-datetime"></p>
-          </div>
-          <div style="display:flex; gap:10px;">
-            <button class="btn-secondary" onclick="App.openTodoModal()">
-              ✅ + Add Todo
-            </button>
-            <button class="btn-secondary" onclick="App.openEventModal()">
-              📅 + Add Event
-            </button>
-            <button class="btn-primary" onclick="App.openReminderModal()">
-              ⏰ + New Reminder
-            </button>
-          </div>
-        </div>
-
-        <!-- Stats Cards -->
-        <div class="stats-grid">
-          <div class="stat-card">
-            <div class="stat-icon">⏰</div>
-            <div class="stat-info">
-              <div class="stat-value" id="stat-total">0</div>
-              <div class="stat-label">Active Reminders</div>
+        <!-- Hero Welcome + Top 3 KPI Metrics -->
+        <div class="bento-hero-top">
+          <div class="bento-hero-left">
+            <h1 class="bento-welcome">Welcome back, <span id="dash-user-name">User</span></h1>
+            <div class="bento-sub-row">
+              <span class="bento-role-chip" id="dash-user-role" style="display:none;"></span>
+              <p class="page-subtitle" id="current-datetime"></p>
             </div>
           </div>
-          <div class="stat-card active-card">
-            <div class="stat-icon">📅</div>
-            <div class="stat-info">
-              <div class="stat-value" id="stat-events-today">0</div>
-              <div class="stat-label">Events & Meetings Today</div>
+          <div class="bento-hero-kpis">
+            <div class="bento-kpi-item">
+              <div class="bento-kpi-val"><span class="kpi-ico">♡</span> <span id="stat-compliance">100%</span></div>
+              <div class="bento-kpi-lbl">COMPLETION SCORE</div>
             </div>
-          </div>
-          <div class="stat-card">
-            <div class="stat-icon">🎯</div>
-            <div class="stat-info">
-              <div class="stat-value" id="stat-today">0</div>
-              <div class="stat-label">Breaks Taken Today</div>
+            <div class="bento-kpi-item">
+              <div class="bento-kpi-val"><span class="kpi-ico">⚡</span> <span id="stat-total">0</span></div>
+              <div class="bento-kpi-lbl">ACTIVE ROUTINES</div>
             </div>
-          </div>
-          <div class="stat-card">
-            <div class="stat-icon">⏭</div>
-            <div class="stat-info">
-              <div class="stat-value" id="stat-next">--:--</div>
-              <div class="stat-label">Next Reminder</div>
+            <div class="bento-kpi-item">
+              <div class="bento-kpi-val"><span class="kpi-ico">📅</span> <span id="stat-events-today">0</span></div>
+              <div class="bento-kpi-lbl">EVENTS TODAY</div>
             </div>
           </div>
         </div>
 
-        <!-- Quick Lunch & Away-from-Desk Mode Banner -->
-        <div class="section">
-          <div class="lunch-banner-card" id="lunch-banner-card">
-            <div class="lunch-banner-left">
-              <div class="lunch-icon-badge" id="lunch-icon-badge">🍱</div>
-              <div class="lunch-banner-info">
-                <div class="lunch-banner-title">
-                  <h3>Quick Lunch & Away-from-Desk Mode</h3>
-                  <span class="lunch-status-badge badge-idle" id="lunch-status-badge">🟢 Ready • Normal Routine</span>
+        <!-- 3 Progress Pill Bars Row -->
+        <div class="bento-progress-row">
+          <div class="bento-prog-block">
+            <span class="bento-prog-lbl">HYDRATION & BREAKS</span>
+            <div class="bento-prog-track">
+              <div class="bento-prog-fill fill-dark" id="prog-breaks-bar" style="width:60%;">
+                <span id="prog-breaks-pct">60%</span>
+              </div>
+            </div>
+          </div>
+          <div class="bento-prog-block">
+            <span class="bento-prog-lbl">DAILY TODOS</span>
+            <div class="bento-prog-track">
+              <div class="bento-prog-fill fill-coral" id="prog-todos-bar" style="width:0%;">
+                <span id="prog-todos-pct">0%</span>
+              </div>
+            </div>
+          </div>
+          <div class="bento-prog-block bento-prog-wide">
+            <span class="bento-prog-lbl">TODAY'S AGENDA</span>
+            <div class="bento-prog-track">
+              <div class="bento-prog-fill fill-dark" id="prog-events-bar" style="width:0%;">
+                <span id="prog-events-pct">0%</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 3-Column Bento Grid -->
+        <div class="bento-grid">
+          <!-- LEFT COLUMN -->
+          <div class="bento-col-left">
+            <!-- Dark Accent Card: Next Break & Quick Lunch -->
+            <div class="bento-card bento-card-dark" id="lunch-banner-card">
+              <div class="bento-card-top">
+                <span class="bento-dark-icon" id="lunch-icon-badge">🌙</span>
+                <span class="bento-pill-status" id="lunch-status-badge">ACTIVE</span>
+              </div>
+              <div class="bento-dark-sub">NEXT SCHEDULED BREAK</div>
+              <div class="bento-dark-big" id="stat-next">--:--</div>
+
+              <div class="bento-lunch-controls" id="lunch-controls-idle">
+                <div class="lunch-duration-pills">
+                  <button type="button" class="lunch-pill" data-mins="30" onclick="App.selectLunchDuration(30)">30m</button>
+                  <button type="button" class="lunch-pill active" data-mins="45" onclick="App.selectLunchDuration(45)">45m</button>
+                  <button type="button" class="lunch-pill" data-mins="60" onclick="App.selectLunchDuration(60)">60m</button>
                 </div>
-                <div class="lunch-banner-desc" id="lunch-banner-desc">
-                  Going for a meal? Silence all break overlays with 1 click. When your timer concludes, Scheduler Bot automatically welcomes you back with a posture & hydration refresh.
+                <button class="bento-lunch-btn" onclick="App.startLunchMode()">🍱 Lunch Mode</button>
+              </div>
+              <div class="bento-lunch-controls" id="lunch-controls-active" style="display:none;">
+                <div class="lunch-countdown-display" id="lunch-countdown-text" style="font-size:20px; font-weight:700; color:#FF4438;">45:00</div>
+                <button class="bento-lunch-btn" onclick="App.stopLunchMode()">👋 I'm Back</button>
+              </div>
+            </div>
+
+            <!-- Accordion Stack Card (Today's Agenda / Daily Habits / Workspace) -->
+            <div class="bento-card bento-accordion-card">
+              <div class="bento-acc-item" id="acc-agenda">
+                <button type="button" class="bento-acc-header" onclick="App.toggleBentoAccordion('acc-agenda')">
+                  <span>Today's Agenda</span>
+                  <span class="bento-acc-chevron">⌄</span>
+                </button>
+                <div class="bento-acc-body">
+                  <div id="dashboard-events-list" class="bento-mini-list"></div>
+                  <button class="bento-mini-add" onclick="App.openEventModal()">+ Schedule Event</button>
                 </div>
-                <div class="lunch-tip-text" id="lunch-tip-text">
-                  💡 <em>Pre-meal tip: Drinking a glass of water 15 minutes before lunch aids metabolic digestion.</em>
+              </div>
+
+              <div class="bento-acc-item open" id="acc-habits">
+                <button type="button" class="bento-acc-header" onclick="App.toggleBentoAccordion('acc-habits')">
+                  <span>Daily Habits <small id="active-count-label" style="opacity:0.6; font-weight:500;">(0 active)</small></span>
+                  <span class="bento-acc-chevron">⌃</span>
+                </button>
+                <div class="bento-acc-body">
+                  <div id="dashboard-reminders" class="bento-mini-list"></div>
+                  <button class="bento-mini-add" onclick="App.openReminderModal()">+ New Routine</button>
+                </div>
+              </div>
+
+              <div class="bento-acc-item" id="acc-workspace">
+                <button type="button" class="bento-acc-header" onclick="App.toggleBentoAccordion('acc-workspace')">
+                  <span>Workspace Memory</span>
+                  <span class="bento-acc-chevron">⌄</span>
+                </button>
+                <div class="bento-acc-body">
+                  <div style="font-size:11.5px; color:var(--text-muted); margin-bottom:8px;">
+                    Status: <strong id="workspace-state-text">Ready</strong> • <span id="workspace-auto-text">Enabled</span>
+                  </div>
+                  <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                    <button class="btn-primary" id="btn-restore-workspace" style="padding:5px 10px; font-size:11.5px;" onclick="App.restoreWorkspace()">🔄 Restore</button>
+                    <button class="btn-secondary" style="padding:5px 10px; font-size:11.5px;" onclick="App.minimizeWorkspace()">🗗 Minimize</button>
+                  </div>
+                  <span id="workspace-status-badge" style="display:none;"></span>
+                  <span id="workspace-last-time" style="display:none;"></span>
                 </div>
               </div>
             </div>
-            <div class="lunch-banner-right" id="lunch-controls-idle">
-              <div class="lunch-duration-pills">
-                <button type="button" class="lunch-pill" data-mins="30" onclick="App.selectLunchDuration(30)">30m</button>
-                <button type="button" class="lunch-pill active" data-mins="45" onclick="App.selectLunchDuration(45)">45m</button>
-                <button type="button" class="lunch-pill" data-mins="60" onclick="App.selectLunchDuration(60)">60m</button>
+          </div>
+
+          <!-- MIDDLE COLUMN -->
+          <div class="bento-col-mid">
+            <!-- Focus Timer Card -->
+            <div class="bento-card bento-timer-card">
+              <div class="bento-card-top">
+                <h3 class="bento-card-title">Focus Timer</h3>
+                <button type="button" class="bento-circle-icon-btn" onclick="App.cycleFocusDuration()" title="Switch 15m / 25m / 5m">☀</button>
               </div>
-              <button class="btn-primary lunch-start-btn" onclick="App.startLunchMode()">
-                🍱 Go for Lunch
-              </button>
-            </div>
-            <div class="lunch-banner-right" id="lunch-controls-active" style="display:none;">
-              <div class="lunch-countdown-box">
-                <span class="lunch-countdown-sub">Time Remaining:</span>
-                <div class="lunch-countdown-display" id="lunch-countdown-text">45:00</div>
-              </div>
-              <button class="btn-secondary lunch-back-btn" onclick="App.stopLunchMode()">
-                👋 I'm Back Early
-              </button>
-            </div>
-          </div>
-        </div>
-
-        <!-- Today's Events & Meetings Section -->
-        <div class="section">
-          <div class="section-header">
-            <h2>📅 Today's Agenda & Meetings</h2>
-            <button class="btn-secondary" style="padding:4px 12px; font-size:12px;" onclick="App.showPage('calendar')">View Calendar →</button>
-          </div>
-          <div id="dashboard-events-list" class="dashboard-events-grid"></div>
-        </div>
-
-        <!-- Dashboard Todo List Section -->
-        <div class="section">
-          <div class="section-header">
-            <div style="display:flex; align-items:center; gap:10px;">
-              <h2>✅ My To-Do List</h2>
-              <span class="section-badge" id="dashboard-todo-count">0 pending</span>
-            </div>
-            <div style="display:flex; gap:8px;">
-              <button class="btn-secondary" style="padding:4px 12px; font-size:12px;" onclick="App.openTodoModal()">+ New Todo</button>
-              <button class="btn-secondary" style="padding:4px 12px; font-size:12px;" onclick="App.showPage('todos')">View All →</button>
-            </div>
-          </div>
-          <div id="dashboard-todos-list" class="dashboard-todos-grid"></div>
-        </div>
-
-        <!-- Active Reminders Section -->
-        <div class="section">
-          <div class="section-header">
-            <h2>Active Routines</h2>
-            <span class="section-badge" id="active-count-label">0 active</span>
-          </div>
-          <div class="reminder-cards" id="dashboard-reminders"></div>
-        </div>
-
-        <!-- Smart Workspace Memory & Multi-Window Restorer -->
-        <div class="section">
-          <div class="section-header">
-            <h2>🪟 Workspace Memory & Multi-Window Restorer</h2>
-            <span class="section-badge badge-ready" id="workspace-status-badge">🟢 Ready • Layout Monitored</span>
-          </div>
-          <div class="workspace-memory-card">
-            <div class="workspace-memory-main">
-              <div class="workspace-memory-icon-badge">🪟</div>
-              <div class="workspace-memory-details">
-                <div class="workspace-memory-title">Dual-Monitor & Window Layout Resumption</div>
-                <div class="workspace-memory-desc" id="workspace-memory-desc">
-                  When breaks minimize your open applications, their multi-monitor layout, coordinates, and state are preserved in memory. Click <strong>Restore Workspace</strong> anytime to resume work with zero disruption.
+              <div class="focus-ring-wrap">
+                <svg class="focus-ring-svg" viewBox="0 0 160 160">
+                  <circle class="focus-ring-bg" cx="80" cy="80" r="64"></circle>
+                  <circle class="focus-ring-progress" id="focus-ring-circle" cx="80" cy="80" r="64" stroke-dasharray="402.12" stroke-dashoffset="100"></circle>
+                </svg>
+                <div class="focus-ring-center">
+                  <div class="focus-time-text" id="focus-timer-display">15:00</div>
+                  <div class="focus-mode-label" id="focus-timer-mode">BREATHE</div>
                 </div>
-                <div class="workspace-memory-meta">
-                  <span class="meta-item">State: <strong id="workspace-state-text">Ready</strong></span>
-                  <span class="meta-dot">•</span>
-                  <span class="meta-item">Last Minimized: <strong id="workspace-last-time">None</strong></span>
-                  <span class="meta-dot">•</span>
-                  <span class="meta-item">Auto-Resumption: <strong id="workspace-auto-text">Enabled</strong></span>
+              </div>
+              <div class="focus-timer-controls">
+                <div style="display:flex; gap:8px;">
+                  <button type="button" class="bento-circle-btn" id="btn-focus-play" onclick="App.startFocusTimer()" title="Start Timer">▶</button>
+                  <button type="button" class="bento-circle-btn" id="btn-focus-pause" onclick="App.pauseFocusTimer()" title="Pause Timer">⏸</button>
+                </div>
+                <button type="button" class="bento-coral-btn" onclick="App.resetFocusTimer()" title="Reset Timer">⏰</button>
+              </div>
+            </div>
+
+            <!-- Dark Bento Card: My To-Do List -->
+            <div class="bento-card bento-card-dark bento-todo-dark-card">
+              <div class="bento-card-top">
+                <h3 class="bento-card-title-white">My To-Do<br>List</h3>
+                <span class="bento-pill-status" id="dashboard-todo-count">0 PENDING</span>
+              </div>
+              <div id="dashboard-todos-list" class="bento-todo-dark-list"></div>
+              <div class="bento-dark-card-footer">
+                <div style="display:flex; gap:8px;">
+                  <button type="button" class="bento-white-circle-btn" onclick="App.openTodoModal()" title="Add New Todo">+</button>
+                  <button type="button" class="bento-white-circle-btn" onclick="App.showPage('todos')" title="View All Todos">↗</button>
+                </div>
+                <div class="bento-dots-indicator">
+                  <span class="dot coral"></span><span class="dot"></span><span class="dot"></span><span class="dot"></span>
                 </div>
               </div>
             </div>
-            <div class="workspace-memory-actions">
-              <button class="btn-primary" id="btn-restore-workspace" onclick="App.restoreWorkspace()">
-                🔄 Restore Workspace
-              </button>
-              <button class="btn-secondary" onclick="App.minimizeWorkspace()">
-                🗗 Minimize & Save Layout
-              </button>
+          </div>
+
+          <!-- RIGHT COLUMN (ANALYTICS & ACTIONS) -->
+          <div class="bento-col-right">
+            <div class="bento-card bento-analytics-card">
+              <div class="bento-card-top">
+                <h3 class="bento-card-title">Analytics</h3>
+                <div style="display:flex; gap:8px; align-items:center;">
+                  <button type="button" class="bento-filter-pill" onclick="App.showPage('reports')">This week ▾</button>
+                  <button type="button" class="bento-circle-icon-btn" onclick="App.openVoiceAssistant()" title="Hey Scheduler Voice">🎙️</button>
+                </div>
+              </div>
+
+              <!-- Analytics Tabs -->
+              <div class="bento-tab-row" id="bento-analytics-tabs">
+                <button type="button" class="bento-tab active" data-tab="breaks" onclick="App.setDashboardAnalyticsTab('breaks')">Break Activity</button>
+                <button type="button" class="bento-tab" data-tab="events" onclick="App.setDashboardAnalyticsTab('events')">Events</button>
+                <button type="button" class="bento-tab" data-tab="todos" onclick="App.setDashboardAnalyticsTab('todos')">Todos</button>
+                <button type="button" class="bento-tab" data-tab="upcoming" onclick="App.setDashboardAnalyticsTab('upcoming')">Upcoming</button>
+              </div>
+
+              <!-- Chart Area -->
+              <div class="bento-chart-panel" id="bento-chart-panel">
+                <div class="bento-chart-sub">
+                  <span><span class="coral-dot"></span> <strong id="bento-chart-label">Breaks Taken</strong> <span class="bento-unit-pill">Count</span></span>
+                  <button type="button" class="bento-circle-icon-btn" style="width:28px; height:28px; font-size:12px;" onclick="App.showPage('reports')" title="Full Weekly Reports">↗</button>
+                </div>
+                <div class="bento-bar-chart" id="dash-weekly-chart"></div>
+                <div id="upcoming-list" style="display:none;"></div>
+              </div>
+
+              <!-- Bottom 3 Mini Bento Cards -->
+              <div class="bento-mini-cards-row">
+                <div class="bento-mini-card" onclick="App.showPage('logs')" style="cursor:pointer;">
+                  <div class="bento-mini-icon">📝</div>
+                  <div class="bento-mini-lbl">Breaks Today</div>
+                  <div class="bento-mini-val"><strong id="stat-today">0</strong> <span>done</span></div>
+                </div>
+                <div class="bento-mini-card" onclick="App.showPage('todos')" style="cursor:pointer;">
+                  <div class="bento-mini-icon">✅</div>
+                  <div class="bento-mini-lbl">Todos Done</div>
+                  <div class="bento-mini-val"><strong id="stat-todos-done">0</strong> <span>tasks</span></div>
+                </div>
+                <div class="bento-mini-card bento-mini-dark" onclick="App.lockScreen()" style="cursor:pointer;" title="Lock Workstation Now">
+                  <div class="bento-mini-icon">🔒</div>
+                  <div class="bento-mini-lbl">Quick Lock</div>
+                  <div class="bento-mini-val"><strong>Lock</strong> <span>PC</span></div>
+                </div>
+              </div>
             </div>
           </div>
-        </div>
-
-        <!-- Quick Actions -->
-        <div class="section">
-          <div class="section-header"><h2>Quick Actions</h2></div>
-          <div class="quick-actions">
-            <button class="action-card" onclick="App.restoreWorkspace()">
-              <span class="action-icon">🔄</span>
-              <span class="action-label">Restore Workspace</span>
-              <span class="action-desc">Resume all minimized windows</span>
-            </button>
-            <button class="action-card" onclick="App.minimizeWorkspace()">
-              <span class="action-icon">🗗</span>
-              <span class="action-label">Minimize All Windows</span>
-              <span class="action-desc">Clear & preserve layout</span>
-            </button>
-            <button class="action-card" onclick="App.lockScreen()">
-              <span class="action-icon">🔒</span>
-              <span class="action-label">Lock Screen Now</span>
-              <span class="action-desc">Secure workstation</span>
-            </button>
-            <button class="action-card" onclick="App.showPage('calendar')">
-              <span class="action-icon">📅</span>
-              <span class="action-label">Schedule Meeting</span>
-              <span class="action-desc">Add event with reminder</span>
-            </button>
-            <button class="action-card" onclick="App.openTodoModal()">
-              <span class="action-icon">✅</span>
-              <span class="action-label">Add Todo Task</span>
-              <span class="action-desc">Track daily priorities</span>
-            </button>
-            <button class="action-card voice-action-card" onclick="App.openVoiceAssistant()">
-              <span class="action-icon">🎙️</span>
-              <span class="action-label">Hey Scheduler</span>
-              <span class="action-desc">Offline voice assistant</span>
-            </button>
-          </div>
-        </div>
-
-        <!-- Upcoming Section -->
-        <div class="section">
-          <div class="section-header"><h2>Upcoming Breaks Today</h2></div>
-          <div id="upcoming-list" class="upcoming-list"></div>
         </div>
       </div>
 
@@ -796,7 +828,153 @@
         </div>
       </div>
 
+      <!-- ═══ PROFILE ═══════════════════════════════════ -->
+      <div class="page" id="page-profile">
+        <div class="page-header">
+          <div>
+            <h1 class="page-title">User Profile</h1>
+            <p class="page-subtitle">Manage your personal details, role, and workplace preferences</p>
+          </div>
+          <button class="btn-primary" onclick="App.saveProfileFromPage()">
+            💾 Save Profile
+          </button>
+        </div>
+
+        <div class="profile-layout">
+          <!-- Profile Identity Card -->
+          <div class="profile-hero-card">
+            <div class="profile-avatar-lg" id="profile-avatar-lg">U</div>
+            <div class="profile-hero-info">
+              <h2 class="profile-hero-name" id="profile-hero-name">Welcome, User</h2>
+              <div class="profile-hero-badges">
+                <span class="profile-role-pill" id="profile-hero-role">Role not set</span>
+                <span class="profile-dept-pill" id="profile-hero-dept" style="display:none;"></span>
+              </div>
+              <p class="profile-hero-bio" id="profile-hero-bio">Add your bio, work email, and schedule preferences below.</p>
+            </div>
+          </div>
+
+          <!-- Profile Edit Form -->
+          <div class="settings-group">
+            <h3 class="settings-group-title">👤 Personal & Role Information</h3>
+            <form id="profile-form" onsubmit="event.preventDefault(); App.saveProfileFromPage();">
+              <div class="form-row">
+                <div class="form-group">
+                  <label>First Name *</label>
+                  <input type="text" id="prof-first-name" placeholder="e.g. Nandha" required maxlength="60" />
+                </div>
+                <div class="form-group">
+                  <label>Last Name *</label>
+                  <input type="text" id="prof-last-name" placeholder="e.g. Kumar" required maxlength="60" />
+                </div>
+              </div>
+
+              <div class="form-row">
+                <div class="form-group">
+                  <label>Role / Job Title *</label>
+                  <input type="text" id="prof-role" list="role-suggestions" placeholder="e.g. Software Engineer" required maxlength="80" />
+                  <datalist id="role-suggestions">
+                    <option value="Software Engineer"></option>
+                    <option value="Frontend Developer"></option>
+                    <option value="Backend Developer"></option>
+                    <option value="Full Stack Developer"></option>
+                    <option value="Product Manager"></option>
+                    <option value="UI/UX Designer"></option>
+                    <option value="QA Engineer"></option>
+                    <option value="Team Lead"></option>
+                    <option value="HR / People Ops"></option>
+                    <option value="Operations Manager"></option>
+                  </datalist>
+                </div>
+                <div class="form-group">
+                  <label>Department / Team</label>
+                  <input type="text" id="prof-department" placeholder="e.g. Engineering, Product, Design" maxlength="80" />
+                </div>
+              </div>
+
+              <div class="form-row">
+                <div class="form-group">
+                  <label>Work Email</label>
+                  <input type="email" id="prof-email" placeholder="e.g. name@company.com" maxlength="100" />
+                </div>
+                <div class="form-group">
+                  <label>Phone / Extension</label>
+                  <input type="text" id="prof-phone" placeholder="e.g. +91 98765 43210" maxlength="30" />
+                </div>
+              </div>
+
+              <div class="form-row">
+                <div class="form-group">
+                  <label>Preferred Work Hours</label>
+                  <input type="text" id="prof-work-hours" placeholder="09:00 - 18:15" maxlength="40" />
+                </div>
+                <div class="form-group">
+                  <label>Avatar Accent Color</label>
+                  <div class="avatar-color-picker" id="avatar-color-picker">
+                    <button type="button" class="color-swatch active" data-color="#0078D4" style="background:#0078D4" onclick="App.selectAvatarColor('#0078D4')"></button>
+                    <button type="button" class="color-swatch" data-color="#107C41" style="background:#107C41" onclick="App.selectAvatarColor('#107C41')"></button>
+                    <button type="button" class="color-swatch" data-color="#6B69D6" style="background:#6B69D6" onclick="App.selectAvatarColor('#6B69D6')"></button>
+                    <button type="button" class="color-swatch" data-color="#C239B3" style="background:#C239B3" onclick="App.selectAvatarColor('#C239B3')"></button>
+                    <button type="button" class="color-swatch" data-color="#D83B01" style="background:#D83B01" onclick="App.selectAvatarColor('#D83B01')"></button>
+                    <button type="button" class="color-swatch" data-color="#008272" style="background:#008272" onclick="App.selectAvatarColor('#008272')"></button>
+                  </div>
+                  <input type="hidden" id="prof-avatar-color" value="#0078D4" />
+                </div>
+              </div>
+
+              <div class="form-row">
+                <div class="form-group full">
+                  <label>Bio / Daily Focus Goal</label>
+                  <textarea id="prof-bio" placeholder="Tell us about your daily work goals or wellness focus..." rows="3" maxlength="300"></textarea>
+                </div>
+              </div>
+
+              <div style="display:flex; justify-content:flex-end; gap:10px; margin-top:6px;">
+                <button type="submit" class="btn-primary">💾 Save Changes</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      </div>
+
     </main>
+  </div>
+
+  <!-- ═══ MANDATORY ONBOARDING / PROFILE SETUP MODAL ════════════════════ -->
+  <div class="modal-overlay" id="onboarding-modal-overlay">
+    <div class="modal onboarding-modal" id="onboarding-modal">
+      <div class="modal-header">
+        <div>
+          <h2 style="margin:0;">👋 Welcome to Scheduler Bot</h2>
+          <p style="font-size:12px; color:var(--text-muted); margin:4px 0 0;">Please complete your basic profile to get started. Other details can be edited anytime in Profile.</p>
+        </div>
+      </div>
+      <div class="modal-body">
+        <form id="onboarding-form" onsubmit="event.preventDefault(); App.saveOnboardingProfile();">
+          <div class="form-row">
+            <div class="form-group">
+              <label>First Name <span style="color:var(--red);">*</span></label>
+              <input type="text" id="ob-first-name" placeholder="Enter your first name" required maxlength="60" />
+            </div>
+            <div class="form-group">
+              <label>Last Name <span style="color:var(--red);">*</span></label>
+              <input type="text" id="ob-last-name" placeholder="Enter your last name" required maxlength="60" />
+            </div>
+          </div>
+
+          <div class="form-row">
+            <div class="form-group full">
+              <label>Role / Job Title <span style="color:var(--red);">*</span></label>
+              <input type="text" id="ob-role" list="role-suggestions" placeholder="e.g. Software Engineer, Product Manager, Designer" required maxlength="80" />
+            </div>
+          </div>
+        </form>
+      </div>
+      <div class="modal-footer">
+        <span style="font-size:11.5px; color:var(--text-muted); margin-right:auto;">* Mandatory fields</span>
+        <button class="btn-primary" onclick="App.saveOnboardingProfile()">🚀 Continue to Dashboard</button>
+      </div>
+    </div>
   </div>
 
   <!-- ═══ EVENT / MEETING MODAL ═════════════════════════════════════════ -->

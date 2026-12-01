@@ -87,6 +87,22 @@ function initDB() {
         created_at TEXT DEFAULT (datetime('now')),
         updated_at TEXT DEFAULT (datetime('now'))
       );
+
+      CREATE TABLE IF NOT EXISTS user_profile (
+        id INTEGER PRIMARY KEY CHECK (id = 1),
+        first_name TEXT NOT NULL DEFAULT '',
+        last_name TEXT NOT NULL DEFAULT '',
+        role TEXT NOT NULL DEFAULT '',
+        department TEXT DEFAULT '',
+        email TEXT DEFAULT '',
+        phone TEXT DEFAULT '',
+        work_hours TEXT DEFAULT '09:00 - 18:15',
+        bio TEXT DEFAULT '',
+        avatar_color TEXT DEFAULT '#0078D4',
+        profile_completed INTEGER DEFAULT 0,
+        created_at TEXT DEFAULT (datetime('now')),
+        updated_at TEXT DEFAULT (datetime('now'))
+      );
     `);
 
     // Schema migrations for existing databases
@@ -239,6 +255,22 @@ function migrateSchema() {
         due_date TEXT DEFAULT '',
         category TEXT DEFAULT 'Work',
         is_completed INTEGER DEFAULT 0,
+        created_at TEXT DEFAULT (datetime('now')),
+        updated_at TEXT DEFAULT (datetime('now'))
+      );
+
+      CREATE TABLE IF NOT EXISTS user_profile (
+        id INTEGER PRIMARY KEY CHECK (id = 1),
+        first_name TEXT NOT NULL DEFAULT '',
+        last_name TEXT NOT NULL DEFAULT '',
+        role TEXT NOT NULL DEFAULT '',
+        department TEXT DEFAULT '',
+        email TEXT DEFAULT '',
+        phone TEXT DEFAULT '',
+        work_hours TEXT DEFAULT '09:00 - 18:15',
+        bio TEXT DEFAULT '',
+        avatar_color TEXT DEFAULT '#0078D4',
+        profile_completed INTEGER DEFAULT 0,
         created_at TEXT DEFAULT (datetime('now')),
         updated_at TEXT DEFAULT (datetime('now'))
       );
@@ -758,12 +790,61 @@ function getFallbackReminders() {
   }];
 }
 
+// ─── User Profile CRUD ────────────────────────────────────────────
+function getUserProfile() {
+  if (!db) return null;
+  const row = db.prepare('SELECT * FROM user_profile WHERE id = 1').get();
+  return row || null;
+}
+
+function saveUserProfile(data) {
+  if (!db || !data) return null;
+  const firstName = String(data.first_name || '').trim();
+  const lastName = String(data.last_name || '').trim();
+  const role = String(data.role || '').trim();
+  const isCompleted = (firstName && lastName && role) ? 1 : 0;
+
+  db.prepare(`
+    INSERT INTO user_profile (
+      id, first_name, last_name, role, department, email, phone, work_hours, bio, avatar_color, profile_completed, updated_at
+    ) VALUES (
+      1, @first_name, @last_name, @role, @department, @email, @phone, @work_hours, @bio, @avatar_color, @profile_completed, datetime('now')
+    )
+    ON CONFLICT(id) DO UPDATE SET
+      first_name = @first_name,
+      last_name = @last_name,
+      role = @role,
+      department = @department,
+      email = @email,
+      phone = @phone,
+      work_hours = @work_hours,
+      bio = @bio,
+      avatar_color = @avatar_color,
+      profile_completed = @profile_completed,
+      updated_at = datetime('now')
+  `).run({
+    first_name: firstName,
+    last_name: lastName,
+    role,
+    department: String(data.department || '').trim(),
+    email: String(data.email || '').trim(),
+    phone: String(data.phone || '').trim(),
+    work_hours: String(data.work_hours || '09:00 - 18:15').trim(),
+    bio: String(data.bio || '').trim(),
+    avatar_color: String(data.avatar_color || '#0078D4').trim(),
+    profile_completed: isCompleted
+  });
+
+  return getUserProfile();
+}
+
 module.exports = {
   initDB, getAllReminders, getReminderById, createReminder, updateReminder,
   deleteReminder, toggleReminder, getAllEvents, getEventById, getEventsForDate,
   getTodayEvents, getUpcomingEvents, createEvent, updateEvent, deleteEvent,
   toggleEventCompleted, markEventReminderTriggered,
   getAllTodos, getTodoById, createTodo, updateTodo, toggleTodoCompleted, deleteTodo,
+  getUserProfile, saveUserProfile,
   logReminderTrigger, updateLastLogStatus, getRecentLogs, getWeeklyReport,
   getSetting, setSetting, exportData, importData, getTeamTemplates, applyTeamTemplate
 };

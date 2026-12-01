@@ -7,6 +7,7 @@ const { initDB, getAllReminders, getReminderById, createReminder, updateReminder
         getTodayEvents, getUpcomingEvents, createEvent, updateEvent, deleteEvent,
         toggleEventCompleted, markEventReminderTriggered,
         getAllTodos, getTodoById, createTodo, updateTodo, toggleTodoCompleted, deleteTodo,
+        getUserProfile, saveUserProfile,
         getRecentLogs, getSetting, setSetting,
         getWeeklyReport, exportData, importData, getTeamTemplates, applyTeamTemplate,
         updateLastLogStatus } = require('./database');
@@ -599,6 +600,10 @@ ipcMain.handle('create-todo', (_, data) => createTodo(data));
 ipcMain.handle('update-todo', (_, { id, data }) => updateTodo(Number(id), data));
 ipcMain.handle('toggle-todo', (_, id) => toggleTodoCompleted(Number(id)));
 ipcMain.handle('delete-todo', (_, id) => deleteTodo(Number(id)));
+
+// ─── User Profile IPC ─────────────────────────────────────────────
+ipcMain.handle('get-profile', () => getUserProfile());
+ipcMain.handle('save-profile', (_, data) => saveUserProfile(data));
 
 // ─── App Version & GitHub Auto-Updater IPC ────────────────────────
 function compareSemver(a, b) {
