@@ -12,7 +12,7 @@
     <div class="titlebar-left">
       <img src="../assets/logo.png" class="app-logo-img" alt="Scheduler Bot" />
       <span class="app-title">Scheduler Bot</span>
-      <span class="app-version">v3.0 Pro Calendar</span>
+      <span class="app-version" id="app-version-badge">v1.1.0</span>
     </div>
     <div class="titlebar-controls">
       <button class="voice-assistant-tb-btn" id="btn-voice-assistant" title="Hey Scheduler Voice Assistant (Offline)" onclick="App.openVoiceAssistant()">
@@ -39,6 +39,11 @@
           <span class="nav-icon">📅</span>
           <span class="nav-label">Calendar & Events</span>
           <span class="badge" id="badge-events">0</span>
+        </button>
+        <button class="nav-item" data-page="todos">
+          <span class="nav-icon">✅</span>
+          <span class="nav-label">Todo List</span>
+          <span class="badge" id="badge-todos">0</span>
         </button>
         <button class="nav-item" data-page="reminders">
           <span class="nav-icon">⏰</span>
@@ -84,6 +89,9 @@
             <p class="page-subtitle" id="current-datetime"></p>
           </div>
           <div style="display:flex; gap:10px;">
+            <button class="btn-secondary" onclick="App.openTodoModal()">
+              ✅ + Add Todo
+            </button>
             <button class="btn-secondary" onclick="App.openEventModal()">
               📅 + Add Event
             </button>
@@ -125,7 +133,7 @@
           </div>
         </div>
 
-        <!-- Phase 7: Quick Lunch & Away-from-Desk Mode Banner -->
+        <!-- Quick Lunch & Away-from-Desk Mode Banner -->
         <div class="section">
           <div class="lunch-banner-card" id="lunch-banner-card">
             <div class="lunch-banner-left">
@@ -133,7 +141,6 @@
               <div class="lunch-banner-info">
                 <div class="lunch-banner-title">
                   <h3>Quick Lunch & Away-from-Desk Mode</h3>
-                  <span class="phase-tag">Phase 7</span>
                   <span class="lunch-status-badge badge-idle" id="lunch-status-badge">🟢 Ready • Normal Routine</span>
                 </div>
                 <div class="lunch-banner-desc" id="lunch-banner-desc">
@@ -175,6 +182,21 @@
           <div id="dashboard-events-list" class="dashboard-events-grid"></div>
         </div>
 
+        <!-- Dashboard Todo List Section -->
+        <div class="section">
+          <div class="section-header">
+            <div style="display:flex; align-items:center; gap:10px;">
+              <h2>✅ My To-Do List</h2>
+              <span class="section-badge" id="dashboard-todo-count">0 pending</span>
+            </div>
+            <div style="display:flex; gap:8px;">
+              <button class="btn-secondary" style="padding:4px 12px; font-size:12px;" onclick="App.openTodoModal()">+ New Todo</button>
+              <button class="btn-secondary" style="padding:4px 12px; font-size:12px;" onclick="App.showPage('todos')">View All →</button>
+            </div>
+          </div>
+          <div id="dashboard-todos-list" class="dashboard-todos-grid"></div>
+        </div>
+
         <!-- Active Reminders Section -->
         <div class="section">
           <div class="section-header">
@@ -184,10 +206,10 @@
           <div class="reminder-cards" id="dashboard-reminders"></div>
         </div>
 
-        <!-- Smart Workspace Memory & Multi-Window Restorer (Phase 4) -->
+        <!-- Smart Workspace Memory & Multi-Window Restorer -->
         <div class="section">
           <div class="section-header">
-            <h2>🪟 Workspace Memory & Multi-Window Restorer <span class="phase-tag">Phase 4</span></h2>
+            <h2>🪟 Workspace Memory & Multi-Window Restorer</h2>
             <span class="section-badge badge-ready" id="workspace-status-badge">🟢 Ready • Layout Monitored</span>
           </div>
           <div class="workspace-memory-card">
@@ -242,6 +264,11 @@
               <span class="action-label">Schedule Meeting</span>
               <span class="action-desc">Add event with reminder</span>
             </button>
+            <button class="action-card" onclick="App.openTodoModal()">
+              <span class="action-icon">✅</span>
+              <span class="action-label">Add Todo Task</span>
+              <span class="action-desc">Track daily priorities</span>
+            </button>
             <button class="action-card voice-action-card" onclick="App.openVoiceAssistant()">
               <span class="action-icon">🎙️</span>
               <span class="action-label">Hey Scheduler</span>
@@ -257,7 +284,7 @@
         </div>
       </div>
 
-      <!-- ═══ CALENDAR & EVENTS (PHASE 3) ════════════ -->
+      <!-- ═══ CALENDAR & EVENTS ════════════ -->
       <div class="page" id="page-calendar">
         <div class="page-header">
           <div>
@@ -328,6 +355,40 @@
             <div class="empty-state">Loading scheduled events...</div>
           </div>
         </div>
+      </div>
+
+      <!-- ═══ TODO LIST ═══════════════════════════════ -->
+      <div class="page" id="page-todos">
+        <div class="page-header">
+          <div>
+            <h1 class="page-title">Todo List</h1>
+            <p class="page-subtitle">Organize daily tasks, track priorities, and stay on top of deadlines</p>
+          </div>
+          <button class="btn-primary" onclick="App.openTodoModal()">
+            ✅ + New Todo
+          </button>
+        </div>
+
+        <div class="todo-summary-strip" id="todo-summary-strip">
+          <div class="todo-stat-pill"><span>Total:</span> <strong id="todo-stat-total">0</strong></div>
+          <div class="todo-stat-pill pending"><span>Pending:</span> <strong id="todo-stat-pending">0</strong></div>
+          <div class="todo-stat-pill completed"><span>Completed:</span> <strong id="todo-stat-completed">0</strong></div>
+        </div>
+
+        <div class="reminders-controls">
+          <div class="search-box">
+            <span class="search-icon">🔍</span>
+            <input type="text" id="todo-search" placeholder="Search tasks by title, notes or category..." oninput="App.onTodoSearchChange(this.value)" />
+          </div>
+          <div class="filter-bar" id="todo-filter-bar">
+            <button class="filter-btn active" data-todo-filter="all" onclick="App.setTodoFilter('all')">All Tasks</button>
+            <button class="filter-btn" data-todo-filter="pending" onclick="App.setTodoFilter('pending')">⏳ Pending</button>
+            <button class="filter-btn" data-todo-filter="completed" onclick="App.setTodoFilter('completed')">✅ Completed</button>
+            <button class="filter-btn" data-todo-filter="High" onclick="App.setTodoFilter('High')">🔴 High Priority</button>
+          </div>
+        </div>
+
+        <div class="todos-list-container" id="todos-list"></div>
       </div>
 
       <!-- ═══ REMINDERS ═══════════════════════════════ -->
@@ -496,9 +557,9 @@
             </div>
           </div>
 
-          <!-- Phase 5: Overlay Theme Builder -->
+          <!-- Overlay Theme Builder -->
           <div class="settings-group">
-            <h3 class="settings-group-title">🖼️ Break Overlay Theme <span class="phase-tag">Phase 5</span></h3>
+            <h3 class="settings-group-title">🖼️ Break Overlay Theme</h3>
             <div class="setting-row">
               <div class="setting-info">
                 <span class="setting-label">Overlay Visual Style</span>
@@ -603,7 +664,7 @@
             </div>
             <div class="setting-row">
               <div class="setting-info">
-                <span class="setting-label">Auto-Restore Windows After Breaks (Phase 4)</span>
+                <span class="setting-label">Auto-Restore Windows After Breaks</span>
                 <span class="setting-desc">Automatically restore dual-monitor window layout and open apps when clicking Done on a break</span>
               </div>
               <label class="toggle">
@@ -684,6 +745,42 @@
             </div>
           </div>
 
+          <!-- Software Updates -->
+          <div class="settings-group">
+            <h3 class="settings-group-title">🔄 Software Updates</h3>
+            <div class="setting-row">
+              <div class="setting-info">
+                <span class="setting-label">App Updates from GitHub Releases</span>
+                <span class="setting-desc" id="update-status-text">Current version: <strong id="update-current-version">v1.1.0</strong> — Click Check for Updates to fetch the latest release</span>
+              </div>
+              <div style="display:flex; gap:10px; align-items:center;">
+                <button class="btn-primary" id="btn-check-updates" onclick="App.checkForUpdates()">
+                  🔄 Check for Updates
+                </button>
+              </div>
+            </div>
+            <div class="update-banner" id="update-result-box" style="display:none;">
+              <div class="update-banner-header">
+                <div>
+                  <div class="update-title" id="update-release-title">New Version Available!</div>
+                  <div class="update-meta" id="update-release-meta"></div>
+                </div>
+                <span class="update-badge" id="update-version-badge">v1.1.0</span>
+              </div>
+              <div class="update-notes" id="update-release-notes"></div>
+              <div class="update-progress-wrap" id="update-progress-wrap" style="display:none;">
+                <div class="update-progress-bar-bg">
+                  <div class="update-progress-bar-fill" id="update-progress-fill" style="width:0%;"></div>
+                </div>
+                <div class="update-progress-label" id="update-progress-label">Preparing download...</div>
+              </div>
+              <div class="update-actions" id="update-actions-row">
+                <button class="btn-primary" id="btn-download-update" onclick="App.downloadAndInstallUpdate()">📥 Download & Install Update</button>
+                <button class="btn-secondary" id="btn-open-release" onclick="App.openReleaseInBrowser()">🌐 Download in Browser</button>
+              </div>
+            </div>
+          </div>
+
           <!-- About Box with New Project Logo -->
           <div class="settings-group">
             <h3 class="settings-group-title">ℹ About</h3>
@@ -691,8 +788,8 @@
               <img src="../assets/logo.png" class="about-logo-img" alt="Scheduler Bot Logo" />
               <div class="about-info">
                 <div class="about-name" id="about-company-name">Scheduler Bot</div>
-                <div class="about-version">Version 5.0.0 Pro — Multi-Phase with Overlay Theme Builder</div>
-                <div class="about-desc">Smart workplace reminder system with event scheduling, meeting countdowns, multi-display alerts, workspace memory restoration, custom overlay themes, team bundle sharing, and productivity analytics. Built for Windows.</div>
+                <div class="about-version" id="about-version-text">Version 1.1.0 — Windows 11 Fluent Edition</div>
+                <div class="about-desc">Smart workplace reminder system with Todo list management, event scheduling, meeting countdowns, multi-display alerts, workspace memory restoration, custom overlay themes, offline voice assistant, team bundle sharing, and productivity analytics. Built for Windows.</div>
               </div>
             </div>
           </div>
@@ -702,7 +799,7 @@
     </main>
   </div>
 
-  <!-- ═══ EVENT / MEETING MODAL (PHASE 3) ═══════════════════════════════ -->
+  <!-- ═══ EVENT / MEETING MODAL ═════════════════════════════════════════ -->
   <div class="modal-overlay" id="event-modal-overlay" onclick="App.closeEventModalOuter(event)">
     <div class="modal" id="event-modal">
       <div class="modal-header">
@@ -802,6 +899,7 @@
         </form>
       </div>
       <div class="modal-footer">
+        <span style="font-size:11.5px; color:var(--text-muted); margin-right:auto;">Press Esc to close</span>
         <button class="btn-secondary" onclick="App.closeEventModal()">Cancel</button>
         <button class="btn-primary" onclick="App.saveEvent()">Save Event</button>
       </div>
@@ -934,13 +1032,76 @@
         </form>
       </div>
       <div class="modal-footer">
+        <span style="font-size:11.5px; color:var(--text-muted); margin-right:auto;">Press Esc to close</span>
         <button class="btn-secondary" onclick="App.closeReminderModal()">Cancel</button>
         <button class="btn-primary" onclick="App.saveReminder()">Save Reminder</button>
       </div>
     </div>
   </div>
 
-  <!-- ═══ VOICE ASSISTANT HUD MODAL (Phase 6 Offline) ═══════════════════ -->
+  <!-- ═══ TODO MODAL ═════════════════════════════════════════════════════ -->
+  <div class="modal-overlay" id="todo-modal-overlay" onclick="App.closeTodoModalOuter(event)">
+    <div class="modal" id="todo-modal">
+      <div class="modal-header">
+        <h2 id="todo-modal-title">✅ New Todo Task</h2>
+        <button class="modal-close" onclick="App.closeTodoModal()" title="Close (Esc)">✕</button>
+      </div>
+      <div class="modal-body">
+        <form id="todo-form" onsubmit="event.preventDefault(); App.saveTodo();">
+          <input type="hidden" id="edit-todo-id" value="" />
+
+          <div class="form-row">
+            <div class="form-group full">
+              <label>Task Title *</label>
+              <input type="text" id="todo-title" placeholder="e.g. Finish sprint report or Review PR #42" required maxlength="120" />
+            </div>
+          </div>
+
+          <div class="form-row">
+            <div class="form-group full">
+              <label>Notes / Description</label>
+              <textarea id="todo-description" placeholder="Optional subtasks, links, or details..." rows="3"></textarea>
+            </div>
+          </div>
+
+          <div class="form-row">
+            <div class="form-group">
+              <label>Priority</label>
+              <select id="todo-priority">
+                <option value="High">🔴 High Priority</option>
+                <option value="Medium" selected>🟡 Medium Priority</option>
+                <option value="Low">🟢 Low Priority</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label>Category</label>
+              <select id="todo-category">
+                <option value="Work">💼 Work</option>
+                <option value="Personal">🌱 Personal</option>
+                <option value="Health">💧 Health</option>
+                <option value="Meeting">📅 Meeting Prep</option>
+                <option value="Focus">⚡ Deep Focus</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="form-row">
+            <div class="form-group full">
+              <label>Due Date (Optional)</label>
+              <input type="date" id="todo-due-date" />
+            </div>
+          </div>
+        </form>
+      </div>
+      <div class="modal-footer">
+        <span style="font-size:11.5px; color:var(--text-muted); margin-right:auto;">Press Esc to close</span>
+        <button class="btn-secondary" onclick="App.closeTodoModal()">Cancel</button>
+        <button class="btn-primary" onclick="App.saveTodo()">Save Todo</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ═══ VOICE ASSISTANT HUD MODAL ══════════════════════════════════════ -->
   <div class="voice-modal-backdrop" id="voice-assistant-modal" style="display:none;">
     <div class="voice-hud-card">
       <div class="voice-hud-header">
@@ -948,7 +1109,7 @@
           <span class="voice-pulse-ring">🎙️</span>
           <div>
             <h3>Hey Scheduler</h3>
-            <span class="voice-sub">Offline Natural Voice Assistant • Phase 6</span>
+            <span class="voice-sub">Offline Natural Voice Assistant</span>
           </div>
         </div>
         <button class="voice-close-btn" onclick="App.closeVoiceAssistant()">✕</button>

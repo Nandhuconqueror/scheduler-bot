@@ -3,8 +3,8 @@
 > 🤖 Smart Windows Reminder, Calendar & Ergonomics Application — Windows 11 Fluent / Microsoft Store Edition
 
 [![Download for Windows](https://img.shields.io/badge/Download-Windows%20Executable%20(.exe)-0078D4?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/Nandhuconqueror/scheduler-bot/releases/latest)
-[![Download Installer](https://img.shields.io/badge/Download-Setup%20Installer%20(.exe)-107C41?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/Nandhuconqueror/scheduler-bot/releases/latest/download/Scheduler-Bot-Setup-1.0.0.exe)
-[![Download Portable](https://img.shields.io/badge/Download-Portable%20Version%20(.exe)-6B69D6?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/Nandhuconqueror/scheduler-bot/releases/latest/download/Scheduler-Bot-Portable-1.0.0.exe)
+[![Download Installer](https://img.shields.io/badge/Download-Setup%20Installer%20(.exe)-107C41?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/Nandhuconqueror/scheduler-bot/releases/latest/download/Scheduler-Bot-Setup-1.1.0.exe)
+[![Download Portable](https://img.shields.io/badge/Download-Portable%20Version%20(.exe)-6B69D6?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/Nandhuconqueror/scheduler-bot/releases/latest/download/Scheduler-Bot-Portable-1.1.0.exe)
 
 ---
 
@@ -12,8 +12,8 @@
 
 | Edition | Format | Description | Direct Download |
 |---|---|---|---|
-| **Windows Installer** *(Recommended)* | `.exe` Setup | Standard Windows installer. Automatically creates desktop & Start Menu shortcuts, and sets up **Auto-Start on Boot**. | [📥 **Download Scheduler-Bot-Setup.exe**](https://github.com/Nandhuconqueror/scheduler-bot/releases/latest/download/Scheduler-Bot-Setup-1.0.0.exe) |
-| **Portable Version** | `.exe` Portable | Standalone single-file executable. Runs instantly without installation (great for work PCs). | [📥 **Download Scheduler-Bot-Portable.exe**](https://github.com/Nandhuconqueror/scheduler-bot/releases/latest/download/Scheduler-Bot-Portable-1.0.0.exe) |
+| **Windows Installer** *(Recommended)* | `.exe` Setup | Standard Windows installer. Automatically creates desktop & Start Menu shortcuts, and sets up **Auto-Start on Boot**. | [📥 **Download Scheduler-Bot-Setup.exe**](https://github.com/Nandhuconqueror/scheduler-bot/releases/latest/download/Scheduler-Bot-Setup-1.1.0.exe) |
+| **Portable Version** | `.exe` Portable | Standalone single-file executable. Runs instantly without installation (great for work PCs). | [📥 **Download Scheduler-Bot-Portable.exe**](https://github.com/Nandhuconqueror/scheduler-bot/releases/latest/download/Scheduler-Bot-Portable-1.1.0.exe) |
 
 > [!TIP]
 > 👉 **View all builds and updates:** Visit the [**GitHub Releases Page**](https://github.com/Nandhuconqueror/scheduler-bot/releases) to view changelogs and download specific versions.
@@ -79,31 +79,40 @@ A high-performance desktop application built with Electron for Windows that help
 
 ## ✨ Features Matrix
 
-### ✅ Phase 1 Core (Delivered)
+### ✅ Core Wellness & Automation
 | Feature | Details |
 |---|---|
 | **💧 Default Water Break** | Pre-loaded routine: every 30 min, Mon–Fri, 9:00 AM – 6:15 PM |
 | **🗗 Minimize All Windows** | Auto-minimizes all open windows when reminder triggers |
 | **🔒 Lock Screen** | Windows workstation lock as an enforced break action |
-| **📊 Dashboard** | Live stats, next reminder countdown, quick actions & upcoming list |
+| **📊 Dashboard** | Live stats, next reminder countdown, quick actions, Todo widget & upcoming list |
 | **⏰ Reminder Manager** | Full CRUD with intervals, daily active windows, and toggle control |
 | **🔔 Full-Screen Overlay** | Screen-saver overlay with Done / Snooze (5m/10m) actions |
 | **📋 Activity Log** | Tracks every triggered break with action and timestamp |
 | **🔔 System Tray** | Minimizes to system notification area with right-click status menu |
 
-### 🚀 Phase 2 Pro (Delivered)
+### 🚀 Themes, Multi-Display & Analytics
 | Feature | Details |
 |---|---|
 | **🎨 Dark & Light Themes** | Instant theme switcher (🌙 Dark / ☀️ Light) via Titlebar & Settings |
 | **🔊 Sound Selection & Audio** | Built-in synthesizer chimes (3-Note Chime, Harmonic Bell, Zen Gong, Gentle Pulse) + Custom audio files (`.mp3`, `.wav`) with live audio preview |
 | **🖥 Multiple Display Support** | Display reminder overlays across all connected monitors simultaneously with synchronized dismissal |
 | **🏷 Reminder Categories & Tags** | Tagging & category organization (`Health`, `Break`, `Work`, `Focus`, `Meeting`, `Personal`) with live search |
-| **💾 Export / Import Settings** | Full backup & restore of routines, events, and preferences to JSON |
+| **💾 Export / Import Settings** | Full backup & restore of routines, events, todos, and preferences to JSON |
 | **👥 Team Sharing Mode** | Pre-packaged team templates (Developer Ergonomics, Standard Office, Pomodoro Sprint) + 1-click bundle sharing |
 | **⚡ Run at Windows Startup** | Native Windows startup registration via Electron `app.setLoginItemSettings` |
 | **📈 Weekly Schedule Reports** | Comprehensive compliance analytics, daily bar charts, and breakdown by category |
+| **🔄 Check for Updates** | Built-in updater in Settings that checks GitHub Releases and downloads/installs newer `.exe` updates |
 
-### 📅 Phase 3 Calendar & Event Reminder Module (Delivered)
+### ✅ Smart Todo List
+| Feature | Details |
+|---|---|
+| **📝 Dedicated Todo List Page** | Create, edit, filter (`All`, `Pending`, `Completed`, `High Priority`), search, and manage daily tasks |
+| **📊 Dashboard Todo Widget** | View and check off pending Todo items directly from the main Dashboard |
+| **🎯 Priority & Due Dates** | Assign `High`, `Medium`, or `Low` priority, categories, notes, and overdue/today due-date badges |
+| **⌨️ Quick Dialog Shortcuts** | Open dialogs for Todo, Event, or Reminder and press `Esc` anytime to close cleanly |
+
+### 📅 Calendar & Event Reminder Module
 | Feature | Details |
 |---|---|
 | **🗓 Monthly Interactive Calendar** | Intuitive monthly grid with previous/next navigation, today jump, event indicator dots, and quick-add shortcuts |
@@ -116,7 +125,7 @@ A high-performance desktop application built with Electron for Windows that help
 | **📋 All Created Events & Meetings List** | Dedicated section on the Calendar page listing all scheduled events with relative time tags (Today, Tomorrow, Past, In N days), status filters, 1-click meeting join, and quick "Show on Calendar" date jumping |
 | **🔔 System Tray Agenda Integration** | View today's pending events directly from the Windows taskbar tray icon |
 
-### 🪟 Phase 4 Smart Multi-Window Workspace Restoration (Delivered)
+### 🪟 Smart Multi-Window Workspace Restoration
 | Feature | Details |
 |---|---|
 | **🪟 Workspace Memory Engine** | Preserves exact multi-monitor layouts, window positions, Z-orders, and maximized states prior to breaks |
@@ -125,7 +134,7 @@ A high-performance desktop application built with Electron for Windows that help
 | **🖥 System Tray & Dashboard Integration** | Dedicated Workspace Memory control widget on Dashboard and 1-click restore in Windows System Tray |
 | **⚙️ Configurable Auto-Resume** | Toggle auto-restoration in Settings or choose manual resumption anytime |
 
-### 🎨 Phase 5 Custom Overlay Themes & White-Label Branding (Delivered)
+### 🎨 Custom Overlay Themes & White-Label Branding
 | Feature | Details |
 |---|---|
 | **🖼️ 5 Visual Overlay Themes** | Minimal (Pure Dark), Space Explorer (Indigo Galaxy + Stars), Zen Garden (Emerald Forest + Petals), Neon Arcade (Purple Neon + Scanlines), Forest Walk (Autumn Leaves) |
@@ -133,7 +142,7 @@ A high-performance desktop application built with Electron for Windows that help
 | **🏢 Custom Company & Brand Name** | Set organization branding to customize all break screens, About dialog, and report headers |
 | **💾 Persistent Theme Preferences** | SQLite storage for instant loading across app restarts |
 
-### 🎙️ Phase 6 Natural Voice Assistant — "Hey Scheduler" (Delivered)
+### 🎙️ Natural Voice Assistant — "Hey Scheduler"
 | Feature | Details |
 |---|---|
 | **🎙️ "Hey Scheduler" Offline Voice Engine** | Push-to-talk and natural voice assistant running 100% locally with zero cloud dependencies |
@@ -142,7 +151,7 @@ A high-performance desktop application built with Electron for Windows that help
 | **🌊 Live Sound Wave HUD** | Real-time audio waveform animation, command transcripts, quick-action suggestion chips, and privacy indicators |
 | **⚡ Omnipresent Titlebar & Action Trigger** | 1-Click voice access from Titlebar, Sidebar, and Dashboard Quick Actions |
 
-### 🍱 Phase 7 Quick Lunch & "Away-from-Desk" Food Mode (Delivered)
+### 🍱 Quick Lunch & "Away-from-Desk" Food Mode
 | Feature | Details |
 |---|---|
 | **🍱 1-Click Lunch Snooze** | Instant 30 / 45 / 60-minute break timer that silences all interruptions and screen freezes |
@@ -154,7 +163,7 @@ A high-performance desktop application built with Electron for Windows that help
 
 ---
 
-## 💡 Phase 4 Innovation Roadmap
+## 💡 Innovation Roadmap
 
 Here are high-impact innovative features designed to elevate Scheduler Bot into an intelligent enterprise workplace companion:
 
@@ -197,7 +206,7 @@ Here are high-impact innovative features designed to elevate Scheduler Bot into 
 - **Workload Stress Heuristics**: Analyzes keyboard keystroke intensity, mouse erratic velocity, and rapid window thrashing to detect cognitive fatigue and impending burnout.
 - **Adaptive Break Pacing**: Dynamically shortens work intervals and prompts gentle "Cognitive Reset Breaks" during grueling crunch sessions, rather than strictly sticking to static clock timers.
 
-### 10. 🪟 Smart Multi-Window Workspace Restoration (Workspace Memory) ✅ *(Delivered in Phase 4)*
+### 10. 🪟 Smart Multi-Window Workspace Restoration (Workspace Memory) ✅ *(Included)*
 - **One-Click Workspace Restorer**: Remembers the exact coordinates and layout of all minimized application windows before a break.
 - **Instant Flow Resumption**: Once the break ends, automatically restores the dual-monitor window arrangement so the employee resumes work with zero friction.
 - **Break Screen Integration**: Auto-restores windows when marking breaks as Done on the full-screen overlay or with a single click from the Dashboard and System Tray.
@@ -224,9 +233,9 @@ Here are high-impact innovative features designed to elevate Scheduler Bot into 
 
 ---
 
-## 🌟 Phase 5 Innovation Ideas — The Next Frontier
+## 🌟 AI & Workplace Intelligence Roadmap
 
-Phase 5 transforms Scheduler Bot from a smart desktop tool into a **fully intelligent, context-aware workplace AI companion** — one that understands you, adapts to you, and evolves with your workday.
+Scheduler Bot evolves from a smart desktop tool into a **fully intelligent, context-aware workplace AI companion** — one that understands you, adapts to you, and evolves with your workday.
 
 ---
 
@@ -280,20 +289,20 @@ Phase 5 transforms Scheduler Bot from a smart desktop tool into a **fully intell
 
 ---
 
-### 8. 🖥️ Fully Customizable Break Overlay & White-Label Branding ✅ *(Delivered in Phase 5)*
+### 8. 🖥️ Fully Customizable Break Overlay & White-Label Branding ✅ *(Included)*
 - **5 Built-In Visual Themes**: Employees choose their preferred full-screen overlay style — Default Dark Blue, Minimal, Space Explorer (indigo galaxy + stars), Zen Garden (emerald forest + falling petals), Neon Arcade (purple neon + scanline fx), or Forest Walk (autumn leaves animation).
 - **Company / Brand Name**: Organizations customize the app name shown on overlays and the About page.
 - **1-Click Theme Preview**: Preview any overlay theme live without waiting for a real break to trigger.
 
 ---
 
-## 🌟 Phase 6 — Hyper-Personalized AI & Enterprise Intelligence
+## 🌟 Hyper-Personalized AI & Enterprise Intelligence
 
-Phase 6 elevates Scheduler Bot into a **fully autonomous, deeply context-aware enterprise wellness platform** that actively learns, predicts, and collaborates at the organizational scale.
+Future enterprise capabilities elevate Scheduler Bot into a **fully autonomous, deeply context-aware enterprise wellness platform** that actively learns, predicts, and collaborates at the organizational scale.
 
 ---
 
-### 1. 🎙️ Natural Voice Assistant — "Hey Scheduler" (Offline) ✅ *(Delivered in Phase 6)*
+### 1. 🎙️ Natural Voice Assistant — "Hey Scheduler" (Offline) ✅ *(Included)*
 - **Offline Natural Voice Engine**: Push-to-talk and natural language voice processor running 100% locally with zero internet dependency or audio streaming.
 - **Natural Commands**: Supports water breaks, workspace restoration, window minimization, agenda readouts, screen locking, theme toggling, and quick meeting creation.
 - **Voice Feedback (TTS)**: Spoken voice confirmations with automatic speech synthesis, dialogue transcript history, and live waveform HUD visualizer.
@@ -308,7 +317,7 @@ Phase 6 elevates Scheduler Bot into a **fully autonomous, deeply context-aware e
 ---
 
 ### 3. 📊 Executive HR Analytics Platform & People Ops Dashboard
-- **Organizational Wellness Heatmap**: An HR admin dashboard displaying team-level wellness scores by department, day of week, and project phase — identifying which teams are most at risk for burnout.
+- **Organizational Wellness Heatmap**: An HR admin dashboard displaying team-level wellness scores by department, day of week, and project stage — identifying which teams are most at risk for burnout.
 - **Anonymous Employee Wellness Survey Automation**: Monthly 3-question pulse surveys (happiness, energy, stress) with aggregated anonymized trending reports and AI-generated recommendations.
 - **Attrition & Fatigue Risk Scoring**: ML model that flags employees showing consistent break-skipping, late-hour activity, and declining meeting engagement — triggering a private HR nudge before things escalate.
 
@@ -363,9 +372,9 @@ Phase 6 elevates Scheduler Bot into a **fully autonomous, deeply context-aware e
 
 ---
 
-## 💼 Phase 7 — Practical Employee-Centric Workplace Innovations (Roadmap)
+## 💼 Practical Employee-Centric Workplace Innovations (Roadmap)
 
-Phase 7 is specifically engineered around the daily realities, pains, and unspoken needs of desk employees — transforming Scheduler Bot into an indispensable daily work ally:
+Specifically engineered around the daily realities, pains, and unspoken needs of desk employees — transforming Scheduler Bot into an indispensable daily work ally:
 
 ### 1. ☕ Smart Coffee, Tea & Hydration "Buddy Run"
 - **Nearby Colleague Sync**: One-click "Coffee / Chai Run" ping that broadcasts a discreet prompt to nearby teammates on your floor: *"Nandha is grabbing water/coffee in 3 minutes — join?"*
@@ -390,7 +399,7 @@ Phase 7 is specifically engineered around the daily realities, pains, and unspok
 - **Mental Flow Bookmark**: When a break triggers or workday ends, a quick pop-up asks: *"What were you just working on?"*
 - **Morning Resumption Note**: The next morning at 9:00 AM, the app automatically surfaces yesterday's note: *"Yesterday at 6:15 PM you were editing the API handler in auth.js"*, saving 15 minutes of ramp-up cognitive fatigue.
 
-### 6. 🍱 Quick Lunch & "Away-from-Desk" Food Mode ✅ *(Delivered in Phase 7)*
+### 6. 🍱 Quick Lunch & "Away-from-Desk" Food Mode ✅ *(Included)*
 - **1-Click Lunch Snooze**: A dedicated "Going for Lunch" button (30 / 45 / 60 minutes) that silences break overlays, sets an away status, and gently welcomes you back with a posture check when the timer ends.
 - **Meal Hydration Check**: Reminds employees to drink a glass of water before lunch for metabolic health and digestive priming.
 - **Voice & Tray Controls**: Start or end lunch via system tray, Dashboard, or voice: *"Hey Scheduler, going for lunch 45 minutes"*.

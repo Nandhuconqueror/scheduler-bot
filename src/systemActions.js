@@ -4,7 +4,7 @@ const path = require('path');
 const fs = require('fs');
 
 /**
- * Active workspace state tracking for Phase 4 Smart Multi-Window Restoration
+ * Active workspace state tracking for Smart Multi-Window Restoration
  */
 let workspaceState = {
   hasSnapshot: false,
@@ -38,7 +38,7 @@ function minimizeAllWindows() {
 }
 
 /**
- * Restore all minimized windows to their original positions and monitors (Phase 4)
+ * Restore all minimized windows to their original positions and monitors
  */
 function restoreWorkspaceWindows() {
   return new Promise((resolve) => {
@@ -108,7 +108,7 @@ let activeOverlays = [];
  * Show a full-screen overlay reminder window across target display(s)
  * @param {BrowserWindow} mainWindow
  * @param {object} reminder
- * @param {string} [overlayTheme='default']  Phase 5 theme key
+ * @param {string} [overlayTheme='default']  Overlay theme key
  */
 function showReminderOverlay(mainWindow, reminder, overlayTheme = 'default') {
   return new Promise((resolve) => {
@@ -214,7 +214,7 @@ function closeAllOverlays() {
   });
 }
 
-// ─── Overlay Theme Definitions (Phase 5) ────────────────────────────────────
+// ─── Overlay Theme Definitions ──────────────────────────────────────────────
 const OVERLAY_THEMES = {
   minimal: {
     name: 'Minimal',

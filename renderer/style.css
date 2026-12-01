@@ -584,7 +584,7 @@ html, body {
   font-weight: 600;
 }
 
-/* ─── Microsoft Store Style Hero Banner: Phase 7 Lunch Mode ─────────────── */
+/* ─── Microsoft Store Style Hero Banner: Quick Lunch Mode ───────────────── */
 .lunch-banner-card {
   background: var(--bg-card);
   border: 1px solid var(--border);
@@ -742,7 +742,7 @@ html, body {
   font-size: 12.5px;
 }
 
-/* ─── Phase 4 Workspace Memory Card (Fluent) ─────────────────────────────── */
+/* ─── Workspace Memory Card (Fluent) ─────────────────────────────────────── */
 .workspace-memory-card {
   background: var(--bg-card);
   border: 1px solid var(--border);
@@ -830,19 +830,6 @@ html, body {
   font-size: 12.5px;
 }
 
-.phase-tag {
-  display: inline-block;
-  font-size: 10px;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.5px;
-  background: var(--accent-dim);
-  color: var(--accent);
-  border: 1px solid rgba(96, 205, 255, 0.25);
-  padding: 1px 7px;
-  border-radius: 4px;
-  vertical-align: middle;
-}
 .badge-ready {
   background: var(--green-dim) !important;
   color: var(--green) !important;
@@ -899,7 +886,7 @@ html, body {
   background: linear-gradient(135deg, rgba(96, 205, 255, 0.05), var(--bg-card)) !important;
 }
 
-/* ─── Dashboard Events Grid (Phase 3) ────────────────────────────────────── */
+/* ─── Dashboard Events Grid ──────────────────────────────────────────────── */
 .dashboard-events-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
@@ -1162,7 +1149,7 @@ html, body {
   background: var(--accent-text);
 }
 
-/* ─── Interactive Calendar Layout (Phase 3) ──────────────────────────────── */
+/* ─── Interactive Calendar Layout ────────────────────────────────────────── */
 .calendar-layout {
   display: grid;
   grid-template-columns: 1fr 340px;
@@ -1403,7 +1390,7 @@ html, body {
   max-width: 600px;
 }
 
-/* ─── Phase 5 Overlay Theme Picker Grid ─────────────────────────────────── */
+/* ─── Overlay Theme Picker Grid ─────────────────────────────────────────── */
 .overlay-theme-grid {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
@@ -1558,7 +1545,7 @@ html, body {
   border-color: var(--accent);
 }
 
-/* ─── Voice Assistant HUD (Phase 6 Fluent) ───────────────────────────────── */
+/* ─── Voice Assistant HUD (Fluent) ───────────────────────────────────────── */
 .voice-hud-card {
   padding: 22px;
   gap: 14px;
@@ -1979,7 +1966,7 @@ html, body {
   box-shadow: 0 2px 6px var(--accent-dim);
 }
 
-/* ─── Calendar Page (Phase 3) ────────────────────────────────────────────── */
+/* ─── Calendar Page ──────────────────────────────────────────────────────── */
 .calendar-layout {
   display: grid;
   grid-template-columns: 1.25fr 1fr;
@@ -2481,7 +2468,7 @@ html, body {
   gap: 4px;
 }
 
-/* ─── Weekly Reports Visual Charts (Phase 2) ─────────────────────────────── */
+/* ─── Weekly Reports Visual Charts ───────────────────────────────────────── */
 .chart-card {
   background: var(--bg-card);
   border: 1px solid var(--border);
@@ -2546,7 +2533,7 @@ html, body {
   color: var(--accent);
 }
 
-/* ─── Team Sharing & Templates (Phase 2) ─────────────────────────────────── */
+/* ─── Team Sharing & Templates ───────────────────────────────────────────── */
 .header-actions {
   display: flex;
   gap: 10px;
@@ -2911,4 +2898,292 @@ html, body {
   display: flex;
   align-items: center;
   gap: 4px;
+}
+
+/* ─── Todo List Module & Dashboard Widget ────────────────────────────────── */
+.dashboard-todos-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  gap: 12px;
+}
+
+.todo-dash-card {
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  padding: 14px 16px;
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  transition: var(--transition);
+  box-shadow: var(--shadow-sm);
+}
+.todo-dash-card:hover {
+  border-color: var(--accent);
+  background: var(--bg-card-hover);
+  box-shadow: var(--shadow-card);
+}
+.todo-dash-card.todo-done {
+  opacity: 0.62;
+}
+.todo-dash-card.todo-done .todo-dash-title {
+  text-decoration: line-through;
+  color: var(--text-muted);
+}
+
+.todo-check-wrap {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding-top: 2px;
+  cursor: pointer;
+}
+.todo-check-wrap input[type="checkbox"] {
+  width: 17px;
+  height: 17px;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+.todo-dash-body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.todo-dash-title {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--text-primary);
+  line-height: 1.35;
+}
+.todo-dash-desc {
+  font-size: 12px;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.todo-dash-meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-top: 2px;
+}
+.todo-dash-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.todo-summary-strip {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 16px;
+  flex-wrap: wrap;
+}
+.todo-stat-pill {
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 6px 14px;
+  font-size: 12.5px;
+  color: var(--text-secondary);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.todo-stat-pill strong {
+  color: var(--text-primary);
+  font-size: 14px;
+}
+.todo-stat-pill.pending strong { color: var(--yellow); }
+.todo-stat-pill.completed strong { color: var(--green); }
+
+.todos-list-container {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.todo-item-card {
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  padding: 14px 18px;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  transition: var(--transition);
+  box-shadow: var(--shadow-sm);
+}
+.todo-item-card:hover {
+  border-color: var(--border-light);
+  background: var(--bg-card-hover);
+  box-shadow: var(--shadow-card);
+}
+.todo-item-card.todo-done {
+  opacity: 0.62;
+}
+.todo-item-card.todo-done .todo-item-title {
+  text-decoration: line-through;
+  color: var(--text-muted);
+}
+
+.todo-item-content {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.todo-item-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.todo-item-title {
+  font-size: 14.5px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+.todo-item-badges {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.todo-item-desc {
+  font-size: 12.5px;
+  color: var(--text-secondary);
+  margin: 0;
+  line-height: 1.4;
+}
+.todo-item-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.todo-prio-pill {
+  display: inline-block;
+  padding: 2px 9px;
+  border-radius: 20px;
+  font-size: 11px;
+  font-weight: 600;
+}
+.prio-high {
+  background: rgba(239, 68, 68, 0.14);
+  color: #f87171;
+  border: 1px solid rgba(239, 68, 68, 0.3);
+}
+.prio-medium {
+  background: rgba(245, 158, 11, 0.14);
+  color: #fbbf24;
+  border: 1px solid rgba(245, 158, 11, 0.3);
+}
+.prio-low {
+  background: rgba(16, 185, 129, 0.14);
+  color: #34d399;
+  border: 1px solid rgba(16, 185, 129, 0.3);
+}
+
+.todo-due-tag {
+  font-size: 11px;
+  font-weight: 500;
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: var(--bg-hover);
+  color: var(--text-secondary);
+}
+.todo-due-tag.due-today {
+  background: var(--accent-dim);
+  color: var(--accent);
+}
+.todo-due-tag.due-overdue {
+  background: rgba(239, 68, 68, 0.14);
+  color: #f87171;
+}
+
+/* ─── Software Updates Card (Settings) ───────────────────────────────────── */
+.update-banner {
+  margin-top: 14px;
+  padding: 16px 18px;
+  background: var(--bg-primary);
+  border: 1px solid var(--accent);
+  border-radius: var(--radius-lg);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.update-banner-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+}
+.update-title {
+  font-size: 14.5px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+.update-meta {
+  font-size: 12px;
+  color: var(--text-muted);
+  margin-top: 2px;
+}
+.update-badge {
+  background: var(--accent-dim);
+  color: var(--accent);
+  border: 1px solid rgba(96, 205, 255, 0.3);
+  font-size: 12px;
+  font-weight: 700;
+  padding: 3px 10px;
+  border-radius: 20px;
+}
+.update-notes {
+  font-size: 12.5px;
+  color: var(--text-secondary);
+  line-height: 1.5;
+  white-space: pre-wrap;
+  max-height: 140px;
+  overflow-y: auto;
+  padding: 10px 12px;
+  background: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+}
+.update-progress-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.update-progress-bar-bg {
+  width: 100%;
+  height: 8px;
+  background: var(--bg-card);
+  border-radius: 6px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+}
+.update-progress-bar-fill {
+  height: 100%;
+  background: linear-gradient(90deg, var(--accent), var(--green));
+  transition: width 0.2s ease;
+}
+.update-progress-label {
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+.update-actions {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
 }

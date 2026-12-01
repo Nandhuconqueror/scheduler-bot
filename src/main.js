@@ -1,10 +1,13 @@
 const { app, BrowserWindow, ipcMain, Tray, Menu, nativeImage, shell, dialog, screen } = require('electron');
 const path = require('path');
 const fs = require('fs');
+const https = require('https');
 const { initDB, getAllReminders, getReminderById, createReminder, updateReminder,
         deleteReminder, toggleReminder, getAllEvents, getEventById, getEventsForDate,
         getTodayEvents, getUpcomingEvents, createEvent, updateEvent, deleteEvent,
-        toggleEventCompleted, markEventReminderTriggered, getRecentLogs, getSetting, setSetting,
+        toggleEventCompleted, markEventReminderTriggered,
+        getAllTodos, getTodoById, createTodo, updateTodo, toggleTodoCompleted, deleteTodo,
+        getRecentLogs, getSetting, setSetting,
         getWeeklyReport, exportData, importData, getTeamTemplates, applyTeamTemplate,
         updateLastLogStatus } = require('./database');
 const { startAllSchedulers, scheduleReminder, cancelReminder, restartReminder,
@@ -186,7 +189,7 @@ async function handleReminderOverlay(reminder) {
       // Brief pause to allow Windows Shell to complete window minimization before opening overlay
       await new Promise(r => setTimeout(r, 220));
     }
-    // Phase 5: read user's chosen overlay theme
+    // Read user's chosen overlay theme
     const overlayTheme = getSetting('overlay_theme') || 'default';
     await showReminderOverlay(mainWindow, reminder, overlayTheme);
   } catch (err) {
@@ -451,7 +454,7 @@ ipcMain.handle('apply-team-template', (_, { templateId, overwrite }) => {
 ipcMain.handle('action-minimize-all', async () => { await minimizeAllWindows(); return true; });
 ipcMain.handle('action-lock-screen', async () => { await lockScreen(); return true; });
 
-// Workspace Memory (Phase 4)
+// Workspace Memory
 ipcMain.handle('restore-workspace', async () => {
   const ok = await restoreWorkspaceWindows();
   return { success: ok, status: getWorkspaceStatus() };
@@ -464,7 +467,7 @@ ipcMain.handle('get-workspace-status', () => {
   return getWorkspaceStatus();
 });
 
-// Phase 7 Lunch & Away-from-Desk Mode IPC
+// Lunch & Away-from-Desk Mode IPC
 ipcMain.handle('start-lunch-mode', (_, duration) => {
   const status = startLunchMode(duration);
   updateTrayMenu();
@@ -483,7 +486,7 @@ ipcMain.handle('get-lunch-status', () => {
 ipcMain.on('overlay-dismiss', async (_, { action, reminderId }) => {
   closeAllOverlays();
 
-  // Phase 4 Smart Multi-Window Restoration
+  // Smart Multi-Window Restoration
   const autoRestore = getSetting('auto_restore_windows') !== '0';
   const shouldRestore = action === 'completed-restore' || (action === 'completed' && autoRestore && getWorkspaceStatus().hasSnapshot);
 
@@ -590,7 +593,188 @@ ipcMain.handle('test-event-reminder', (_, eventId) => {
   return true;
 });
 
-// Voice Assistant IPC (Phase 6 Offline Voice)
+// ─── Todo List IPC ────────────────────────────────────────────────
+ipcMain.handle('get-todos', () => getAllTodos());
+ipcMain.handle('create-todo', (_, data) => createTodo(data));
+ipcMain.handle('update-todo', (_, { id, data }) => updateTodo(Number(id), data));
+ipcMain.handle('toggle-todo', (_, id) => toggleTodoCompleted(Number(id)));
+ipcMain.handle('delete-todo', (_, id) => deleteTodo(Number(id)));
+
+// ─── App Version & GitHub Auto-Updater IPC ────────────────────────
+function compareSemver(a, b) {
+  const pa = String(a || '0.0.0').replace(/^v/i, '').split('.').map(n => parseInt(n, 10) || 0);
+  const pb = String(b || '0.0.0').replace(/^v/i, '').split('.').map(n => parseInt(n, 10) || 0);
+  for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
+    const na = pa[i] || 0;
+    const nb = pb[i] || 0;
+    if (na > nb) return 1;
+    if (na < nb) return -1;
+  }
+  return 0;
+}
+
+function fetchJson(url) {
+  return new Promise((resolve, reject) => {
+    const req = https.get(url, {
+      headers: {
+        'User-Agent': 'Scheduler-Bot-Updater',
+        'Accept': 'application/vnd.github.v3+json'
+      }
+    }, (res) => {
+      if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
+        return fetchJson(res.headers.location).then(resolve).catch(reject);
+      }
+      let raw = '';
+      res.on('data', chunk => raw += chunk);
+      res.on('end', () => {
+        if (res.statusCode >= 200 && res.statusCode < 300) {
+          try {
+            resolve(JSON.parse(raw));
+          } catch (e) {
+            reject(new Error('Invalid response from update server'));
+          }
+        } else {
+          reject(new Error(`GitHub API returned HTTP ${res.statusCode}`));
+        }
+      });
+    });
+    req.on('error', reject);
+    req.setTimeout(15000, () => {
+      req.destroy(new Error('Update check timed out'));
+    });
+  });
+}
+
+function downloadFileWithRedirects(url, destPath, onProgress, redirectCount = 0) {
+  return new Promise((resolve, reject) => {
+    if (redirectCount > 8) return reject(new Error('Too many redirects'));
+    const protocol = url.startsWith('https:') ? https : require('http');
+    const req = protocol.get(url, {
+      headers: { 'User-Agent': 'Scheduler-Bot-Updater' }
+    }, (res) => {
+      if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
+        return downloadFileWithRedirects(res.headers.location, destPath, onProgress, redirectCount + 1)
+          .then(resolve)
+          .catch(reject);
+      }
+      if (res.statusCode < 200 || res.statusCode >= 300) {
+        return reject(new Error(`Download failed with status ${res.statusCode}`));
+      }
+
+      const totalBytes = parseInt(res.headers['content-length'], 10) || 0;
+      let downloadedBytes = 0;
+      const fileStream = fs.createWriteStream(destPath);
+
+      res.on('data', (chunk) => {
+        downloadedBytes += chunk.length;
+        if (onProgress && totalBytes > 0) {
+          const percent = Math.round((downloadedBytes / totalBytes) * 100);
+          onProgress({
+            percent,
+            downloadedMB: (downloadedBytes / 1048576).toFixed(1),
+            totalMB: (totalBytes / 1048576).toFixed(1)
+          });
+        }
+      });
+
+      res.pipe(fileStream);
+      fileStream.on('finish', () => {
+        fileStream.close(() => resolve(destPath));
+      });
+      fileStream.on('error', (err) => {
+        try { fs.unlinkSync(destPath); } catch (e) {}
+        reject(err);
+      });
+    });
+    req.on('error', (err) => {
+      try { fs.unlinkSync(destPath); } catch (e) {}
+      reject(err);
+    });
+    req.setTimeout(60000, () => {
+      req.destroy(new Error('Download timed out'));
+    });
+  });
+}
+
+ipcMain.handle('get-app-version', () => app.getVersion());
+
+ipcMain.handle('check-for-updates', async () => {
+  try {
+    const currentVersion = app.getVersion();
+    const release = await fetchJson('https://api.github.com/repos/Nandhuconqueror/scheduler-bot/releases/latest');
+    const latestTag = release.tag_name || 'v1.0.0';
+    const latestVersion = latestTag.replace(/^v/i, '');
+    const updateAvailable = compareSemver(latestVersion, currentVersion) > 0;
+
+    const assets = Array.isArray(release.assets) ? release.assets : [];
+    const setupAsset = assets.find(a => /setup.*\.exe$/i.test(a.name)) || assets.find(a => /\.exe$/i.test(a.name));
+    const portableAsset = assets.find(a => /portable.*\.exe$/i.test(a.name));
+
+    return {
+      success: true,
+      updateAvailable,
+      currentVersion,
+      latestVersion,
+      latestTag,
+      releaseName: release.name || `Scheduler Bot ${latestTag}`,
+      releaseNotes: release.body || '',
+      publishedAt: release.published_at || '',
+      releaseUrl: release.html_url || 'https://github.com/Nandhuconqueror/scheduler-bot/releases/latest',
+      setupDownloadUrl: setupAsset ? setupAsset.browser_download_url : null,
+      setupFileName: setupAsset ? setupAsset.name : `Scheduler-Bot-Setup-${latestVersion}.exe`,
+      setupSizeMB: setupAsset ? (setupAsset.size / 1048576).toFixed(1) : null,
+      portableDownloadUrl: portableAsset ? portableAsset.browser_download_url : null
+    };
+  } catch (err) {
+    console.error('Check for updates error:', err);
+    return {
+      success: false,
+      currentVersion: app.getVersion(),
+      error: err.message || 'Unable to check for updates. Please verify your internet connection.'
+    };
+  }
+});
+
+ipcMain.handle('download-update', async (_, { url, fileName }) => {
+  try {
+    if (!url) throw new Error('No download URL available for this release.');
+    const safeName = (fileName || 'Scheduler-Bot-Setup.exe').replace(/[^a-zA-Z0-9._-]/g, '_');
+    const destPath = path.join(app.getPath('downloads'), safeName);
+
+    await downloadFileWithRedirects(url, destPath, (progress) => {
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        mainWindow.webContents.send('update-download-progress', progress);
+      }
+    });
+
+    return { success: true, filePath: destPath };
+  } catch (err) {
+    console.error('Download update error:', err);
+    return { success: false, error: err.message || 'Failed to download update file.' };
+  }
+});
+
+ipcMain.handle('install-update', async (_, filePath) => {
+  try {
+    if (!filePath || !fs.existsSync(filePath)) {
+      return { success: false, error: 'Downloaded installer file not found.' };
+    }
+    const errMsg = await shell.openPath(filePath);
+    if (errMsg) {
+      return { success: false, error: errMsg };
+    }
+    setTimeout(() => {
+      isQuitting = true;
+      app.quit();
+    }, 800);
+    return { success: true };
+  } catch (err) {
+    console.error('Install update error:', err);
+    return { success: false, error: err.message };
+  }
+});
+
+// Voice Assistant IPC (Offline Voice)
 ipcMain.handle('process-voice-command', async (_, transcript) => {
   try {
     const result = await processVoiceCommand(transcript);

@@ -1,5 +1,5 @@
 /* ═══════════════════════════════════════════════════════════════
-   Scheduler Bot — Phase 3 Pro Application Logic (app.js)
+   Scheduler Bot — Application Logic (app.js)
    ═══════════════════════════════════════════════════════════════ */
 'use strict';
 
@@ -9,14 +9,21 @@ const { ipcRenderer } = require('electron');
 const State = {
   reminders: [],
   events: [],
+  todos: [],
   logs: [],
   currentFilter: 'all',
   searchQuery: '',
   editingId: null,
   editingEventId: null,
+  editingTodoId: null,
+  todoFilter: 'all',
+  todoSearchQuery: '',
   selectedDays: [1, 2, 3, 4, 5],
   theme: 'dark',
   displays: [],
+  appVersion: '1.1.0',
+  updateInfo: null,
+  downloadedUpdatePath: null,
 
   // Calendar State
   calendarDate: new Date(), // current viewing month/year
@@ -118,14 +125,17 @@ const App = {
     this.bindNavigation();
     this.bindFilterButtons();
     this.bindSoundFileSelect();
+    this.bindGlobalShortcuts();
     this.startClock();
 
+    await this.loadAppVersion();
     await this.loadTheme();
     await this.loadStartupSetting();
     await this.loadDisplays();
     await this.loadOverlayThemeSetting();
     await this.loadReminders();
     await this.loadEvents();
+    await this.loadTodos();
 
     this.renderDashboard();
     await this.updateWorkspaceStatusUI();
@@ -175,6 +185,41 @@ const App = {
     this.setTheme(nextTheme, true);
   },
 
+  // ── Global Keyboard Shortcuts (ESC to close any open dialog) ─────
+  bindGlobalShortcuts() {
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        if (document.getElementById('todo-modal-overlay')?.classList.contains('open')) {
+          this.closeTodoModal();
+        } else if (document.getElementById('event-modal-overlay')?.classList.contains('open')) {
+          this.closeEventModal();
+        } else if (document.getElementById('modal-overlay')?.classList.contains('open')) {
+          this.closeReminderModal();
+        } else if (document.getElementById('voice-assistant-modal')?.style.display === 'flex') {
+          this.closeVoiceAssistant();
+        }
+      }
+    });
+  },
+
+  // ── App Version Loader ───────────────────────────────────────────
+  async loadAppVersion() {
+    try {
+      const ver = await ipcRenderer.invoke('get-app-version');
+      if (ver) {
+        State.appVersion = ver;
+        const tb = document.getElementById('app-version-badge');
+        if (tb) tb.textContent = `v${ver}`;
+        const curVer = document.getElementById('update-current-version');
+        if (curVer) curVer.textContent = `v${ver}`;
+        const aboutVer = document.getElementById('about-version-text');
+        if (aboutVer) aboutVer.textContent = `Version ${ver} — Windows 11 Fluent Edition`;
+      }
+    } catch (e) {
+      console.warn('Could not load app version:', e);
+    }
+  },
+
   // ── Windows Controls ─────────────────────────────────────────────
   bindWindowControls() {
     document.getElementById('btn-minimize')?.addEventListener('click', () => ipcRenderer.send('window-minimize'));
@@ -204,6 +249,7 @@ const App = {
 
     if (page === 'dashboard') this.renderDashboard();
     if (page === 'calendar') this.renderCalendarView();
+    if (page === 'todos') this.renderTodosPage();
     if (page === 'reminders') this.renderRemindersList();
     if (page === 'reports') this.loadWeeklyReports();
     if (page === 'team') this.loadTeamTemplates();
@@ -252,7 +298,7 @@ const App = {
     }
   },
 
-  // ── Overlay Theme (Phase 5) ──────────────────────────────────────
+  // ── Overlay Theme ────────────────────────────────────────────────
   async loadOverlayThemeSetting() {
     try {
       const saved = await ipcRenderer.invoke('get-setting', 'overlay_theme') || 'default';
@@ -381,6 +427,7 @@ const App = {
   async refreshCounts() {
     await this.loadReminders();
     await this.loadEvents();
+    await this.loadTodos();
     this.updateDashboardStats();
   },
 
@@ -388,6 +435,7 @@ const App = {
   renderDashboard() {
     this.updateDashboardStats();
     this.renderDashboardEvents();
+    this.renderDashboardTodos();
     this.renderDashboardCards();
     this.renderUpcoming();
   },
@@ -526,7 +574,7 @@ const App = {
     }).join('');
   },
 
-  // ─── Interactive Calendar Module (Phase 3) ──────────────────────
+  // ─── Interactive Calendar Module ─────────────────────────────────
   renderCalendarView() {
     if (!State.selectedCalendarDate) {
       State.selectedCalendarDate = this.getLocalDateStr();
@@ -1248,6 +1296,413 @@ const App = {
     this.toast('Settings saved', 'success');
   },
 
+  // ── Software Updates (GitHub Releases) ───────────────────────────
+  async checkForUpdates() {
+    const btn = document.getElementById('btn-check-updates');
+    const statusText = document.getElementById('update-status-text');
+    const resultBox = document.getElementById('update-result-box');
+    const progressWrap = document.getElementById('update-progress-wrap');
+
+    if (btn) {
+      btn.disabled = true;
+      btn.textContent = '⏳ Checking...';
+    }
+    if (statusText) {
+      statusText.innerHTML = `Current version: <strong>v${this.escHtml(State.appVersion)}</strong> — Checking GitHub Releases...`;
+    }
+    if (progressWrap) progressWrap.style.display = 'none';
+
+    try {
+      const res = await ipcRenderer.invoke('check-for-updates');
+      State.updateInfo = res;
+
+      if (!res || !res.success) {
+        if (statusText) {
+          statusText.innerHTML = `Current version: <strong>v${this.escHtml(State.appVersion)}</strong> — <span style="color:var(--red);">Check failed: ${this.escHtml(res?.error || 'Network error')}</span>`;
+        }
+        if (resultBox) resultBox.style.display = 'none';
+        this.toast('Could not check for updates', 'error');
+        return;
+      }
+
+      if (res.updateAvailable) {
+        if (statusText) {
+          statusText.innerHTML = `Current version: <strong>v${this.escHtml(res.currentVersion)}</strong> — <span style="color:var(--green); font-weight:600;">🎉 New version v${this.escHtml(res.latestVersion)} is available!</span>`;
+        }
+        if (resultBox) {
+          resultBox.style.display = 'block';
+          document.getElementById('update-release-title').textContent = res.releaseName || `Scheduler Bot v${res.latestVersion}`;
+          document.getElementById('update-version-badge').textContent = `v${res.latestVersion}`;
+          const dateStr = res.publishedAt ? new Date(res.publishedAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
+          const sizeStr = res.setupSizeMB ? ` • ${res.setupSizeMB} MB` : '';
+          document.getElementById('update-release-meta').textContent = `Latest Release${dateStr ? ' • Published ' + dateStr : ''}${sizeStr}`;
+          document.getElementById('update-release-notes').textContent = res.releaseNotes || 'Bug fixes, performance improvements, and new features.';
+          const dlBtn = document.getElementById('btn-download-update');
+          if (dlBtn) {
+            dlBtn.disabled = false;
+            dlBtn.textContent = res.setupDownloadUrl ? '📥 Download & Install Update' : '📥 Download Latest Release';
+            dlBtn.onclick = () => this.downloadAndInstallUpdate();
+          }
+        }
+        this.toast(`New update v${res.latestVersion} available!`, 'success');
+      } else {
+        if (statusText) {
+          statusText.innerHTML = `Current version: <strong>v${this.escHtml(res.currentVersion)}</strong> — <span style="color:var(--green);">✅ You are on the latest version!</span>`;
+        }
+        if (resultBox) resultBox.style.display = 'none';
+        this.toast('You already have the latest version!', 'success');
+      }
+    } catch (e) {
+      console.error('Update check error:', e);
+      if (statusText) {
+        statusText.innerHTML = `Current version: <strong>v${this.escHtml(State.appVersion)}</strong> — <span style="color:var(--red);">Error checking updates</span>`;
+      }
+      this.toast('Update check failed: ' + (e.message || e), 'error');
+    } finally {
+      if (btn) {
+        btn.disabled = false;
+        btn.textContent = '🔄 Check for Updates';
+      }
+    }
+  },
+
+  async downloadAndInstallUpdate() {
+    const info = State.updateInfo;
+    if (!info || !info.setupDownloadUrl) {
+      return this.openReleaseInBrowser();
+    }
+
+    const dlBtn = document.getElementById('btn-download-update');
+    const progressWrap = document.getElementById('update-progress-wrap');
+    const progressFill = document.getElementById('update-progress-fill');
+    const progressLabel = document.getElementById('update-progress-label');
+
+    if (dlBtn) {
+      dlBtn.disabled = true;
+      dlBtn.textContent = '⏳ Downloading...';
+    }
+    if (progressWrap) progressWrap.style.display = 'block';
+    if (progressFill) progressFill.style.width = '5%';
+    if (progressLabel) progressLabel.textContent = 'Connecting to GitHub Releases...';
+
+    try {
+      const res = await ipcRenderer.invoke('download-update', {
+        url: info.setupDownloadUrl,
+        fileName: info.setupFileName
+      });
+
+      if (res && res.success && res.filePath) {
+        State.downloadedUpdatePath = res.filePath;
+        if (progressFill) progressFill.style.width = '100%';
+        if (progressLabel) progressLabel.textContent = `✅ Downloaded to Downloads folder: ${info.setupFileName}`;
+        if (dlBtn) {
+          dlBtn.disabled = false;
+          dlBtn.textContent = '🚀 Install & Restart Now';
+          dlBtn.onclick = () => this.installDownloadedUpdate();
+        }
+        this.toast('Update downloaded! Click "Install & Restart Now" to update.', 'success');
+      } else {
+        throw new Error(res?.error || 'Download failed');
+      }
+    } catch (e) {
+      console.error('Download update error:', e);
+      if (progressLabel) progressLabel.textContent = '❌ Download error: ' + (e.message || e);
+      if (dlBtn) {
+        dlBtn.disabled = false;
+        dlBtn.textContent = '📥 Retry Download';
+      }
+      this.toast('Download failed — try Download in Browser', 'error');
+    }
+  },
+
+  async installDownloadedUpdate() {
+    if (!State.downloadedUpdatePath) return;
+    this.toast('Launching installer and closing Scheduler Bot...', 'info');
+    const res = await ipcRenderer.invoke('install-update', State.downloadedUpdatePath);
+    if (!res || !res.success) {
+      this.toast('Could not launch installer: ' + (res?.error || 'Unknown error'), 'error');
+    }
+  },
+
+  openReleaseInBrowser() {
+    const url = State.updateInfo?.releaseUrl || 'https://github.com/Nandhuconqueror/scheduler-bot/releases/latest';
+    ipcRenderer.invoke('open-external-url', url);
+    this.toast('Opening GitHub Releases in browser...', 'info');
+  },
+
+  // ── Todo List Module ─────────────────────────────────────────────
+  async loadTodos() {
+    try {
+      State.todos = await ipcRenderer.invoke('get-todos') || [];
+    } catch (e) {
+      console.error('Error loading todos:', e);
+      State.todos = [];
+    }
+    this.updateTodoBadge();
+  },
+
+  updateTodoBadge() {
+    const pendingCount = State.todos.filter(t => !t.is_completed).length;
+    const badge = document.getElementById('badge-todos');
+    if (badge) {
+      badge.textContent = pendingCount;
+      badge.style.display = pendingCount > 0 ? '' : 'none';
+    }
+    const dashCount = document.getElementById('dashboard-todo-count');
+    if (dashCount) {
+      dashCount.textContent = `${pendingCount} pending`;
+    }
+  },
+
+  setTodoFilter(filter) {
+    State.todoFilter = filter;
+    document.querySelectorAll('#todo-filter-bar .filter-btn').forEach(btn => {
+      btn.classList.toggle('active', btn.dataset.todoFilter === filter);
+    });
+    this.renderTodosPage();
+  },
+
+  onTodoSearchChange(val) {
+    State.todoSearchQuery = (val || '').toLowerCase().trim();
+    this.renderTodosPage();
+  },
+
+  _formatTodoDueBadge(dueDate, isCompleted) {
+    if (!dueDate) return '';
+    const todayStr = this.getLocalDateStr();
+    if (dueDate === todayStr) {
+      return '<span class="todo-due-tag due-today">📅 Today</span>';
+    }
+    if (!isCompleted && dueDate < todayStr) {
+      return `<span class="todo-due-tag due-overdue">⚠️ Overdue (${dueDate})</span>`;
+    }
+    const formatted = new Date(dueDate + 'T00:00:00').toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
+    return `<span class="todo-due-tag">📅 ${formatted}</span>`;
+  },
+
+  renderDashboardTodos() {
+    const container = document.getElementById('dashboard-todos-list');
+    if (!container) return;
+    this.updateTodoBadge();
+
+    if (!State.todos || State.todos.length === 0) {
+      container.innerHTML = `
+        <div class="empty-state" style="grid-column:1/-1; padding:22px;">
+          No todo tasks yet. Click <strong>"+ New Todo"</strong> above to add your tasks!
+        </div>
+      `;
+      return;
+    }
+
+    // Show pending tasks first, then recently completed (up to 6 items on dashboard)
+    const sorted = [...State.todos].slice(0, 6);
+    container.innerHTML = sorted.map(t => {
+      const doneClass = t.is_completed ? 'todo-done' : '';
+      const prioClass = `prio-${(t.priority || 'Medium').toLowerCase()}`;
+      const dueTag = this._formatTodoDueBadge(t.due_date, t.is_completed);
+      return `
+        <div class="todo-dash-card ${doneClass} animate-in">
+          <label class="todo-check-wrap" onclick="event.stopPropagation()">
+            <input type="checkbox" ${t.is_completed ? 'checked' : ''} onchange="App.toggleTodoCompleted(${t.id})" />
+          </label>
+          <div class="todo-dash-body" onclick="App.openTodoModal(${t.id})" style="cursor:pointer;">
+            <div class="todo-dash-title">${this.escHtml(t.title)}</div>
+            ${t.description ? `<div class="todo-dash-desc">${this.escHtml(t.description)}</div>` : ''}
+            <div class="todo-dash-meta">
+              <span class="todo-prio-pill ${prioClass}">${this.escHtml(t.priority || 'Medium')}</span>
+              <span class="cat-pill cat-${this.escHtml(t.category || 'Work')}">${this.escHtml(t.category || 'Work')}</span>
+              ${dueTag}
+            </div>
+          </div>
+          <div class="todo-dash-actions">
+            <button class="btn-icon" title="Edit Todo" onclick="App.openTodoModal(${t.id})">✏️</button>
+            <button class="btn-icon danger" title="Delete Todo" onclick="App.deleteTodo(${t.id})">🗑</button>
+          </div>
+        </div>
+      `;
+    }).join('');
+  },
+
+  renderTodosPage() {
+    const container = document.getElementById('todos-list');
+    if (!container) return;
+
+    const total = State.todos.length;
+    const completed = State.todos.filter(t => t.is_completed).length;
+    const pending = total - completed;
+
+    const elTotal = document.getElementById('todo-stat-total');
+    const elPending = document.getElementById('todo-stat-pending');
+    const elCompleted = document.getElementById('todo-stat-completed');
+    if (elTotal) elTotal.textContent = total;
+    if (elPending) elPending.textContent = pending;
+    if (elCompleted) elCompleted.textContent = completed;
+
+    let filtered = [...State.todos];
+    if (State.todoFilter === 'pending') {
+      filtered = filtered.filter(t => !t.is_completed);
+    } else if (State.todoFilter === 'completed') {
+      filtered = filtered.filter(t => t.is_completed);
+    } else if (State.todoFilter === 'High') {
+      filtered = filtered.filter(t => t.priority === 'High' && !t.is_completed);
+    }
+
+    if (State.todoSearchQuery) {
+      filtered = filtered.filter(t =>
+        (t.title || '').toLowerCase().includes(State.todoSearchQuery) ||
+        (t.description || '').toLowerCase().includes(State.todoSearchQuery) ||
+        (t.category || '').toLowerCase().includes(State.todoSearchQuery)
+      );
+    }
+
+    if (filtered.length === 0) {
+      container.innerHTML = `
+        <div class="empty-state" style="padding:36px;">
+          ${State.todos.length === 0
+            ? 'Your Todo List is empty! Click <strong>"+ New Todo"</strong> to create your first task.'
+            : 'No tasks match the current filter or search.'}
+        </div>
+      `;
+      return;
+    }
+
+    container.innerHTML = filtered.map(t => {
+      const doneClass = t.is_completed ? 'todo-done' : '';
+      const prioClass = `prio-${(t.priority || 'Medium').toLowerCase()}`;
+      const dueTag = this._formatTodoDueBadge(t.due_date, t.is_completed);
+      return `
+        <div class="todo-item-card ${doneClass} animate-in">
+          <label class="todo-check-wrap" title="Mark complete">
+            <input type="checkbox" ${t.is_completed ? 'checked' : ''} onchange="App.toggleTodoCompleted(${t.id})" />
+          </label>
+          <div class="todo-item-content">
+            <div class="todo-item-top">
+              <span class="todo-item-title">${this.escHtml(t.title)}</span>
+              <div class="todo-item-badges">
+                <span class="todo-prio-pill ${prioClass}">${this.escHtml(t.priority || 'Medium')}</span>
+                <span class="cat-pill cat-${this.escHtml(t.category || 'Work')}">${this.escHtml(t.category || 'Work')}</span>
+                ${dueTag}
+              </div>
+            </div>
+            ${t.description ? `<p class="todo-item-desc">${this.escHtml(t.description)}</p>` : ''}
+          </div>
+          <div class="todo-item-actions">
+            <button class="btn-icon" title="Edit Task" onclick="App.openTodoModal(${t.id})">✏️</button>
+            <button class="btn-icon danger" title="Delete Task" onclick="App.deleteTodo(${t.id})">🗑</button>
+          </div>
+        </div>
+      `;
+    }).join('');
+  },
+
+  openTodoModal(id = null) {
+    State.editingTodoId = id !== null && id !== undefined ? Number(id) : null;
+    const titleEl = document.getElementById('todo-modal-title');
+    const form = document.getElementById('todo-form');
+    if (!form) return;
+
+    if (State.editingTodoId !== null) {
+      const t = State.todos.find(item => Number(item.id) === State.editingTodoId);
+      if (!t) return;
+      if (titleEl) titleEl.textContent = '✏️ Edit Todo Task';
+      document.getElementById('edit-todo-id').value = String(t.id);
+      document.getElementById('todo-title').value = t.title || '';
+      document.getElementById('todo-description').value = t.description || '';
+      document.getElementById('todo-priority').value = t.priority || 'Medium';
+      document.getElementById('todo-category').value = t.category || 'Work';
+      document.getElementById('todo-due-date').value = t.due_date || '';
+    } else {
+      if (titleEl) titleEl.textContent = '✅ New Todo Task';
+      form.reset();
+      document.getElementById('edit-todo-id').value = '';
+      document.getElementById('todo-priority').value = 'Medium';
+      document.getElementById('todo-category').value = 'Work';
+      document.getElementById('todo-due-date').value = this.getLocalDateStr();
+    }
+
+    document.getElementById('todo-modal-overlay')?.classList.add('open');
+    setTimeout(() => document.getElementById('todo-title')?.focus(), 100);
+  },
+
+  closeTodoModal() {
+    document.getElementById('todo-modal-overlay')?.classList.remove('open');
+    State.editingTodoId = null;
+  },
+
+  closeTodoModalOuter(e) {
+    if (e.target === document.getElementById('todo-modal-overlay')) {
+      this.closeTodoModal();
+    }
+  },
+
+  async saveTodo() {
+    const title = document.getElementById('todo-title').value.trim();
+    if (!title) {
+      this.toast('Please enter a task title', 'error');
+      return;
+    }
+
+    const existing = State.editingTodoId !== null
+      ? State.todos.find(t => Number(t.id) === State.editingTodoId)
+      : null;
+
+    const data = {
+      title,
+      description: document.getElementById('todo-description').value.trim(),
+      priority: document.getElementById('todo-priority').value || 'Medium',
+      category: document.getElementById('todo-category').value || 'Work',
+      due_date: document.getElementById('todo-due-date').value || '',
+      is_completed: existing ? existing.is_completed : 0
+    };
+
+    try {
+      if (State.editingTodoId !== null) {
+        await ipcRenderer.invoke('update-todo', { id: State.editingTodoId, data });
+        this.toast('Todo task updated!', 'success');
+      } else {
+        await ipcRenderer.invoke('create-todo', data);
+        this.toast('Todo task added!', 'success');
+      }
+      this.closeTodoModal();
+      await this.loadTodos();
+      this.renderTodosPage();
+      this.renderDashboard();
+    } catch (e) {
+      console.error('Save todo error:', e);
+      this.toast('Failed to save todo: ' + (e.message || e), 'error');
+    }
+  },
+
+  async toggleTodoCompleted(id) {
+    try {
+      const updated = await ipcRenderer.invoke('toggle-todo', Number(id));
+      await this.loadTodos();
+      this.renderTodosPage();
+      this.renderDashboard();
+      if (updated && updated.is_completed) {
+        this.toast('✅ Task completed!', 'success');
+      } else {
+        this.toast('Task marked as pending', 'info');
+      }
+    } catch (e) {
+      console.error('Toggle todo error:', e);
+      this.toast('Could not update task status', 'error');
+    }
+  },
+
+  async deleteTodo(id) {
+    if (!confirm('Are you sure you want to delete this task?')) return;
+    try {
+      await ipcRenderer.invoke('delete-todo', Number(id));
+      this.toast('Todo deleted', 'info');
+      await this.loadTodos();
+      this.renderTodosPage();
+      this.renderDashboard();
+    } catch (e) {
+      this.toast('Failed to delete todo', 'error');
+    }
+  },
+
   // ── Reminder Modal ───────────────────────────────────────────────
   openReminderModal(id = null) {
     State.editingId = id !== null && id !== undefined ? Number(id) : null;
@@ -1400,7 +1855,7 @@ const App = {
     await ipcRenderer.invoke('test-reminder', id);
   },
 
-  // ── Quick System Actions & Phase 4 Workspace Memory ─────────────
+  // ── Quick System Actions & Workspace Memory ──────────────────────
   async restoreWorkspace() {
     this.toast('Restoring all workspace windows...', 'info');
     const res = await ipcRenderer.invoke('restore-workspace');
@@ -1540,9 +1995,20 @@ const App = {
     ipcRenderer.on('lunch-status-changed', (_, status) => {
       this.updateLunchUI(status);
     });
+
+    ipcRenderer.on('update-download-progress', (_, progress) => {
+      const fill = document.getElementById('update-progress-fill');
+      const label = document.getElementById('update-progress-label');
+      if (fill && progress.percent != null) {
+        fill.style.width = `${progress.percent}%`;
+      }
+      if (label && progress.percent != null) {
+        label.textContent = `Downloading update... ${progress.percent}% (${progress.downloadedMB} MB / ${progress.totalMB} MB)`;
+      }
+    });
   },
 
-  // ── Quick Lunch & Away-from-Desk Mode (Phase 7) ─────────────────
+  // ── Quick Lunch & Away-from-Desk Mode ──────────────────────────
   lunchState: {
     selectedDuration: 45,
     active: false,
@@ -1640,7 +2106,7 @@ const App = {
     }
   },
 
-  // ── Voice Assistant (Phase 6 Offline) ───────────────────────────
+  // ── Voice Assistant (Offline) ────────────────────────────────────
   voiceState: {
     recognition: null,
     isListening: false,

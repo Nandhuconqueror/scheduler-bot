@@ -75,6 +75,18 @@ function initDB() {
         key TEXT PRIMARY KEY,
         value TEXT
       );
+
+      CREATE TABLE IF NOT EXISTS todos (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        title TEXT NOT NULL,
+        description TEXT DEFAULT '',
+        priority TEXT DEFAULT 'Medium',
+        due_date TEXT DEFAULT '',
+        category TEXT DEFAULT 'Work',
+        is_completed INTEGER DEFAULT 0,
+        created_at TEXT DEFAULT (datetime('now')),
+        updated_at TEXT DEFAULT (datetime('now'))
+      );
     `);
 
     // Schema migrations for existing databases
@@ -216,6 +228,21 @@ function migrateSchema() {
     if (!evCols.includes('sound_file')) {
       db.exec("ALTER TABLE events ADD COLUMN sound_file TEXT DEFAULT 'bell'");
     }
+
+    // Ensure todos table exists for existing databases
+    db.exec(`
+      CREATE TABLE IF NOT EXISTS todos (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        title TEXT NOT NULL,
+        description TEXT DEFAULT '',
+        priority TEXT DEFAULT 'Medium',
+        due_date TEXT DEFAULT '',
+        category TEXT DEFAULT 'Work',
+        is_completed INTEGER DEFAULT 0,
+        created_at TEXT DEFAULT (datetime('now')),
+        updated_at TEXT DEFAULT (datetime('now'))
+      );
+    `);
   } catch (e) {
     console.warn('Migration warning:', e.message);
   }
@@ -314,7 +341,7 @@ function toggleReminder(id) {
   if (!db) return null;
   const r = getReminderById(id);
   if (!r) return null;
-  db.prepare('UPDATE reminders SET active = ?, updated_at = datetime("now") WHERE id = ?').run(r.active ? 0 : 1, id);
+  db.prepare(`UPDATE reminders SET active = ?, updated_at = datetime('now') WHERE id = ?`).run(r.active ? 0 : 1, id);
   return getReminderById(id);
 }
 
@@ -427,7 +454,7 @@ function toggleEventCompleted(id) {
   if (!ev) return null;
   const nextVal = ev.is_completed ? 0 : 1;
   try {
-    db.prepare('UPDATE events SET is_completed = ?, updated_at = datetime("now") WHERE id = ?').run(nextVal, numId);
+    db.prepare(`UPDATE events SET is_completed = ?, updated_at = datetime('now') WHERE id = ?`).run(nextVal, numId);
   } catch (e) {
     // Fallback if updated_at column doesn't exist yet
     db.prepare('UPDATE events SET is_completed = ? WHERE id = ?').run(nextVal, numId);
@@ -437,7 +464,84 @@ function toggleEventCompleted(id) {
 
 function markEventReminderTriggered(id) {
   if (!db) return;
-  db.prepare('UPDATE events SET reminder_triggered = 1, updated_at = datetime("now") WHERE id = ?').run(Number(id));
+  db.prepare(`UPDATE events SET reminder_triggered = 1, updated_at = datetime('now') WHERE id = ?`).run(Number(id));
+}
+
+// ─── Todos CRUD ───────────────────────────────────────────────────
+function getAllTodos() {
+  if (!db) return [];
+  return db.prepare(`
+    SELECT * FROM todos
+    ORDER BY is_completed ASC,
+      CASE priority WHEN 'High' THEN 1 WHEN 'Medium' THEN 2 ELSE 3 END ASC,
+      CASE WHEN due_date = '' OR due_date IS NULL THEN 1 ELSE 0 END ASC,
+      due_date ASC,
+      id DESC
+  `).all();
+}
+
+function getTodoById(id) {
+  if (!db) return null;
+  return db.prepare('SELECT * FROM todos WHERE id = ?').get(Number(id));
+}
+
+function createTodo(data) {
+  if (!db) return null;
+  const stmt = db.prepare(`
+    INSERT INTO todos (title, description, priority, due_date, category, is_completed)
+    VALUES (@title, @description, @priority, @due_date, @category, @is_completed)
+  `);
+  const result = stmt.run({
+    title: data.title,
+    description: data.description || '',
+    priority: data.priority || 'Medium',
+    due_date: data.due_date || '',
+    category: data.category || 'Work',
+    is_completed: data.is_completed ? 1 : 0
+  });
+  return getTodoById(result.lastInsertRowid);
+}
+
+function updateTodo(id, data) {
+  if (!db) return null;
+  const numId = Number(id);
+  db.prepare(`
+    UPDATE todos SET
+      title = @title,
+      description = @description,
+      priority = @priority,
+      due_date = @due_date,
+      category = @category,
+      is_completed = @is_completed,
+      updated_at = datetime('now')
+    WHERE id = @id
+  `).run({
+    title: data.title,
+    description: data.description || '',
+    priority: data.priority || 'Medium',
+    due_date: data.due_date || '',
+    category: data.category || 'Work',
+    is_completed: data.is_completed ? 1 : 0,
+    id: numId
+  });
+  return getTodoById(numId);
+}
+
+function toggleTodoCompleted(id) {
+  if (!db) return null;
+  const numId = Number(id);
+  if (!numId || isNaN(numId)) return null;
+  const todo = getTodoById(numId);
+  if (!todo) return null;
+  const nextVal = todo.is_completed ? 0 : 1;
+  db.prepare(`UPDATE todos SET is_completed = ?, updated_at = datetime('now') WHERE id = ?`).run(nextVal, numId);
+  return getTodoById(numId);
+}
+
+function deleteTodo(id) {
+  if (!db) return false;
+  db.prepare('DELETE FROM todos WHERE id = ?').run(Number(id));
+  return true;
 }
 
 // ─── Logs & Reports ───────────────────────────────────────────────
@@ -524,12 +628,14 @@ function exportData() {
   if (!db) return null;
   const reminders = db.prepare('SELECT * FROM reminders').all();
   const events = db.prepare('SELECT * FROM events').all();
+  const todos = db.prepare('SELECT * FROM todos').all();
   const settings = db.prepare('SELECT * FROM settings').all();
   return {
-    version: '3.0',
+    version: '1.1.0',
     exported_at: new Date().toISOString(),
     reminders,
     events,
+    todos,
     settings
   };
 }
@@ -541,6 +647,7 @@ function importData(data, overwrite = false) {
     db.prepare("DELETE FROM reminder_logs").run();
     db.prepare("DELETE FROM reminders").run();
     db.prepare("DELETE FROM events").run();
+    db.prepare("DELETE FROM todos").run();
   }
 
   let count = 0;
@@ -583,6 +690,13 @@ function importData(data, overwrite = false) {
   if (Array.isArray(data.events)) {
     for (const ev of data.events) {
       createEvent(ev);
+      count++;
+    }
+  }
+
+  if (Array.isArray(data.todos)) {
+    for (const t of data.todos) {
+      createTodo(t);
       count++;
     }
   }
@@ -648,7 +762,8 @@ module.exports = {
   initDB, getAllReminders, getReminderById, createReminder, updateReminder,
   deleteReminder, toggleReminder, getAllEvents, getEventById, getEventsForDate,
   getTodayEvents, getUpcomingEvents, createEvent, updateEvent, deleteEvent,
-  toggleEventCompleted, markEventReminderTriggered, logReminderTrigger,
-  updateLastLogStatus, getRecentLogs, getWeeklyReport, getSetting, setSetting,
-  exportData, importData, getTeamTemplates, applyTeamTemplate
+  toggleEventCompleted, markEventReminderTriggered,
+  getAllTodos, getTodoById, createTodo, updateTodo, toggleTodoCompleted, deleteTodo,
+  logReminderTrigger, updateLastLogStatus, getRecentLogs, getWeeklyReport,
+  getSetting, setSetting, exportData, importData, getTeamTemplates, applyTeamTemplate
 };

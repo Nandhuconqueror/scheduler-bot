@@ -1,5 +1,5 @@
 /**
- * 🎙️ Voice Assistant Engine — "Hey Scheduler" (Phase 6 Offline Voice)
+ * 🎙️ Voice Assistant Engine — "Hey Scheduler" (Offline Voice)
  * Processes natural language speech commands offline and coordinates system actions.
  */
 const { getAllReminders, getTodayEvents, createEvent, getNextFireTime } = require('./database');
@@ -30,7 +30,7 @@ async function processVoiceCommand(rawTranscript) {
     };
   }
 
-  // 1.5. Quick Lunch & Away-from-Desk Mode (Phase 7)
+  // 1.5. Quick Lunch & Away-from-Desk Mode
   if (text.includes('lunch') || text.includes('going to eat') || text.includes('having food') || text.includes('meal break')) {
     if (text.includes('back') || text.includes('finish') || text.includes('done') || text.includes('end') || text.includes('resume')) {
       return {
@@ -50,7 +50,7 @@ async function processVoiceCommand(rawTranscript) {
     };
   }
 
-  // 2. Restore Workspace (Phase 4 integration)
+  // 2. Restore Workspace
   if (text.includes('restore workspace') || text.includes('restore windows') || text.includes('restore all') || text.includes('resume work') || text.includes('open windows')) {
     await restoreWorkspaceWindows();
     return {
@@ -80,7 +80,7 @@ async function processVoiceCommand(rawTranscript) {
     };
   }
 
-  // 5. Today's Agenda / Meetings (Phase 3 integration)
+  // 5. Today's Agenda / Meetings
   if (text.includes('agenda') || text.includes('meeting') || text.includes('schedule') || text.includes('what do i have') || text.includes("what's today")) {
     const todayEvents = getTodayEvents();
     if (!todayEvents || todayEvents.length === 0) {
@@ -136,7 +136,7 @@ async function processVoiceCommand(rawTranscript) {
     };
   }
 
-  // 8. Overlay theme change (Phase 5 integration)
+  // 8. Overlay theme change
   if (text.includes('space theme') || text.includes('space explorer')) {
     return {
       success: true,

@@ -7,7 +7,7 @@ let eventTimers = new Map(); // eventId -> { timer, triggerDate }
 let mainWindowRef = null;
 let overlayCallback = null;
 
-// ─── Phase 7 Lunch & Away-from-Desk State ──────────────────────────────────
+// ─── Lunch & Away-from-Desk State ──────────────────────────────────────────
 let lunchState = {
   active: false,
   durationMinutes: 45,
@@ -149,7 +149,7 @@ function getMsUntilNext(reminder) {
 }
 
 async function executeReminderAction(reminder) {
-  // Phase 7 Lunch Mode Check: suppress break overlays if employee is away having lunch
+  // Lunch Mode Check: suppress break overlays if employee is away having lunch
   if (lunchState.active) {
     console.log(`[Scheduler] Reminder "${reminder.name}" silenced while employee is in Lunch Mode.`);
     return;
