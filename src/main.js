@@ -714,12 +714,82 @@ function downloadFileWithRedirects(url, destPath, onProgress) {
   });
 }
 
+async function fetchLatestReleaseViaWeb() {
+  const latestTag = await new Promise((resolve, reject) => {
+    const req = net.request({
+      method: 'GET',
+      url: 'https://github.com/Nandhuconqueror/scheduler-bot/releases/latest',
+      redirect: 'manual'
+    });
+    req.setHeader('User-Agent', 'Scheduler-Bot-Updater');
+
+    let settled = false;
+    const finish = (err, val) => {
+      if (settled) return;
+      settled = true;
+      if (err) reject(err);
+      else resolve(val);
+    };
+
+    req.on('redirect', (statusCode, method, redirectUrl) => {
+      try { req.abort(); } catch (e) {}
+      const match = String(redirectUrl || '').match(/\/releases\/tag\/([^/?#]+)/i);
+      if (match && match[1]) {
+        finish(null, decodeURIComponent(match[1]));
+      } else {
+        finish(new Error('Could not determine latest release tag from GitHub'));
+      }
+    });
+
+    req.on('response', (res) => {
+      const loc = res.headers.location;
+      const locStr = Array.isArray(loc) ? loc[0] : loc;
+      const match = String(locStr || '').match(/\/releases\/tag\/([^/?#]+)/i);
+      if (match && match[1]) {
+        finish(null, decodeURIComponent(match[1]));
+      } else {
+        finish(new Error(`GitHub Releases returned HTTP ${res.statusCode}`));
+      }
+    });
+
+    req.on('error', (err) => finish(err));
+    req.end();
+  });
+
+  const latestVersion = latestTag.replace(/^v/i, '');
+  return {
+    tag_name: latestTag,
+    name: `Scheduler Bot ${latestTag}`,
+    body: `Latest Windows release ${latestTag} from GitHub Releases.`,
+    published_at: '',
+    html_url: `https://github.com/Nandhuconqueror/scheduler-bot/releases/tag/${latestTag}`,
+    assets: [
+      {
+        name: `Scheduler-Bot-Setup-${latestVersion}.exe`,
+        browser_download_url: `https://github.com/Nandhuconqueror/scheduler-bot/releases/download/${latestTag}/Scheduler-Bot-Setup-${latestVersion}.exe`,
+        size: 0
+      },
+      {
+        name: `Scheduler-Bot-Portable-${latestVersion}.exe`,
+        browser_download_url: `https://github.com/Nandhuconqueror/scheduler-bot/releases/download/${latestTag}/Scheduler-Bot-Portable-${latestVersion}.exe`,
+        size: 0
+      }
+    ]
+  };
+}
+
 ipcMain.handle('get-app-version', () => app.getVersion());
 
 ipcMain.handle('check-for-updates', async () => {
   try {
     const currentVersion = app.getVersion();
-    const release = await fetchJson('https://api.github.com/repos/Nandhuconqueror/scheduler-bot/releases/latest');
+    let release;
+    try {
+      release = await fetchJson('https://api.github.com/repos/Nandhuconqueror/scheduler-bot/releases/latest');
+    } catch (apiErr) {
+      console.warn('GitHub API check failed, falling back to web release lookup:', apiErr.message);
+      release = await fetchLatestReleaseViaWeb();
+    }
     const latestTag = release.tag_name || 'v1.0.0';
     const latestVersion = latestTag.replace(/^v/i, '');
     const updateAvailable = compareSemver(latestVersion, currentVersion) > 0;
@@ -740,7 +810,7 @@ ipcMain.handle('check-for-updates', async () => {
       releaseUrl: release.html_url || 'https://github.com/Nandhuconqueror/scheduler-bot/releases/latest',
       setupDownloadUrl: setupAsset ? setupAsset.browser_download_url : null,
       setupFileName: setupAsset ? setupAsset.name : `Scheduler-Bot-Setup-${latestVersion}.exe`,
-      setupSizeMB: setupAsset ? (setupAsset.size / 1048576).toFixed(1) : null,
+      setupSizeMB: setupAsset && setupAsset.size > 0 ? (setupAsset.size / 1048576).toFixed(1) : null,
       portableDownloadUrl: portableAsset ? portableAsset.browser_download_url : null
     };
   } catch (err) {

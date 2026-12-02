@@ -3,8 +3,8 @@
 > 🤖 Smart Windows Reminder, Calendar, Todo & Ergonomics Application — Windows 11 Fluent / Microsoft Store Edition
 
 [![Download for Windows](https://img.shields.io/badge/Download-Windows%20Executable%20(.exe)-0078D4?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/Nandhuconqueror/scheduler-bot/releases/latest)
-[![Download Installer](https://img.shields.io/badge/Download-Setup%20Installer%20(.exe)-107C41?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/Nandhuconqueror/scheduler-bot/releases/latest/download/Scheduler-Bot-Setup-1.2.3.exe)
-[![Download Portable](https://img.shields.io/badge/Download-Portable%20Version%20(.exe)-6B69D6?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/Nandhuconqueror/scheduler-bot/releases/latest/download/Scheduler-Bot-Portable-1.2.3.exe)
+[![Download Installer](https://img.shields.io/badge/Download-Setup%20Installer%20(.exe)-107C41?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/Nandhuconqueror/scheduler-bot/releases/latest/download/Scheduler-Bot-Setup-1.2.4.exe)
+[![Download Portable](https://img.shields.io/badge/Download-Portable%20Version%20(.exe)-6B69D6?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/Nandhuconqueror/scheduler-bot/releases/latest/download/Scheduler-Bot-Portable-1.2.4.exe)
 
 ---
 
@@ -12,8 +12,8 @@
 
 | Edition | Format | Description | Direct Download |
 |---|---|---|---|
-| **Windows Installer** *(Recommended)* | `.exe` Setup | Standard Windows installer. Automatically creates desktop & Start Menu shortcuts, and configures **Auto-Start on Boot**. | [📥 **Download Scheduler-Bot-Setup.exe**](https://github.com/Nandhuconqueror/scheduler-bot/releases/latest/download/Scheduler-Bot-Setup-1.2.3.exe) |
-| **Portable Version** | `.exe` Portable | Standalone single-file executable. Runs instantly without installation (ideal for restricted work PCs). | [📥 **Download Scheduler-Bot-Portable.exe**](https://github.com/Nandhuconqueror/scheduler-bot/releases/latest/download/Scheduler-Bot-Portable-1.2.3.exe) |
+| **Windows Installer** *(Recommended)* | `.exe` Setup | Standard Windows installer. Automatically creates desktop & Start Menu shortcuts, and configures **Auto-Start on Boot**. | [📥 **Download Scheduler-Bot-Setup.exe**](https://github.com/Nandhuconqueror/scheduler-bot/releases/latest/download/Scheduler-Bot-Setup-1.2.4.exe) |
+| **Portable Version** | `.exe` Portable | Standalone single-file executable. Runs instantly without installation (ideal for restricted work PCs). | [📥 **Download Scheduler-Bot-Portable.exe**](https://github.com/Nandhuconqueror/scheduler-bot/releases/latest/download/Scheduler-Bot-Portable-1.2.4.exe) |
 
 > [!TIP]
 > 👉 **View all releases and updates:** Visit the [**GitHub Releases Page**](https://github.com/Nandhuconqueror/scheduler-bot/releases) or use **Settings ⚙️ → Check for Updates** inside the app to automatically download and install newer versions.
