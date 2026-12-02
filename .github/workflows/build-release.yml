@@ -47,8 +47,8 @@ jobs:
             Welcome to the official Windows release of **Scheduler Bot**!
             
             ### 📥 Download Options:
-            - **[Scheduler-Bot-Setup-1.1.0.exe](https://github.com/Nandhuconqueror/scheduler-bot/releases/latest/download/Scheduler-Bot-Setup-1.1.0.exe)** — Recommended installer with automatic desktop shortcut and Windows startup integration.
-            - **[Scheduler-Bot-Portable-1.1.0.exe](https://github.com/Nandhuconqueror/scheduler-bot/releases/latest/download/Scheduler-Bot-Portable-1.1.0.exe)** — Standalone portable executable (no installation required).
+            - **Windows Installer (`Scheduler-Bot-Setup-*.exe`)** — Recommended installer with automatic desktop shortcut and Windows startup integration.
+            - **Portable Version (`Scheduler-Bot-Portable-*.exe`)** — Standalone portable executable (no installation required).
             
             ### ✨ Features Included:
             - ⏱ Smart Timers & Ergonomic Break Reminders (Hydration, Posture, Eye strain)

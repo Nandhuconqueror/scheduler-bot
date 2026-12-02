@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, Tray, Menu, nativeImage, shell, dialog, screen } = require('electron');
+const { app, BrowserWindow, ipcMain, Tray, Menu, nativeImage, shell, dialog, screen, net } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const https = require('https');
@@ -618,62 +618,61 @@ function compareSemver(a, b) {
   return 0;
 }
 
-function fetchJson(url) {
-  return new Promise((resolve, reject) => {
-    const req = https.get(url, {
-      headers: {
-        'User-Agent': 'Scheduler-Bot-Updater',
-        'Accept': 'application/vnd.github.v3+json'
-      }
-    }, (res) => {
-      if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
-        return fetchJson(res.headers.location).then(resolve).catch(reject);
-      }
-      let raw = '';
-      res.on('data', chunk => raw += chunk);
-      res.on('end', () => {
-        if (res.statusCode >= 200 && res.statusCode < 300) {
-          try {
-            resolve(JSON.parse(raw));
-          } catch (e) {
-            reject(new Error('Invalid response from update server'));
-          }
-        } else {
-          reject(new Error(`GitHub API returned HTTP ${res.statusCode}`));
-        }
-      });
-    });
-    req.on('error', reject);
-    req.setTimeout(15000, () => {
-      req.destroy(new Error('Update check timed out'));
-    });
+async function fetchJson(url) {
+  const res = await net.fetch(url, {
+    headers: {
+      'User-Agent': 'Scheduler-Bot-Updater',
+      'Accept': 'application/vnd.github.v3+json'
+    }
   });
+  if (!res.ok) {
+    throw new Error(`GitHub API returned HTTP ${res.status}`);
+  }
+  return await res.json();
 }
 
-function downloadFileWithRedirects(url, destPath, onProgress, redirectCount = 0) {
+function downloadFileWithRedirects(url, destPath, onProgress) {
   return new Promise((resolve, reject) => {
-    if (redirectCount > 8) return reject(new Error('Too many redirects'));
-    const protocol = url.startsWith('https:') ? https : require('http');
-    const req = protocol.get(url, {
-      headers: { 'User-Agent': 'Scheduler-Bot-Updater' }
-    }, (res) => {
-      if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
-        return downloadFileWithRedirects(res.headers.location, destPath, onProgress, redirectCount + 1)
-          .then(resolve)
-          .catch(reject);
-      }
-      if (res.statusCode < 200 || res.statusCode >= 300) {
-        return reject(new Error(`Download failed with status ${res.statusCode}`));
+    const request = net.request({
+      method: 'GET',
+      url,
+      redirect: 'follow'
+    });
+    request.setHeader('User-Agent', 'Scheduler-Bot-Updater');
+
+    let idleTimer = null;
+    const resetIdleTimer = () => {
+      if (idleTimer) clearTimeout(idleTimer);
+      idleTimer = setTimeout(() => {
+        try { request.abort(); } catch (e) {}
+        try { fs.unlinkSync(destPath); } catch (e) {}
+        reject(new Error('Download timed out (no data received for 45s)'));
+      }, 45000);
+    };
+
+    resetIdleTimer();
+
+    request.on('response', (response) => {
+      resetIdleTimer();
+      if (response.statusCode < 200 || response.statusCode >= 300) {
+        if (idleTimer) clearTimeout(idleTimer);
+        return reject(new Error(`Download failed with HTTP ${response.statusCode}`));
       }
 
-      const totalBytes = parseInt(res.headers['content-length'], 10) || 0;
+      const rawLen = response.headers['content-length'];
+      const totalBytes = parseInt(Array.isArray(rawLen) ? rawLen[0] : rawLen, 10) || 0;
       let downloadedBytes = 0;
       const fileStream = fs.createWriteStream(destPath);
+      let streamClosed = false;
 
-      res.on('data', (chunk) => {
+      response.on('data', (chunk) => {
+        resetIdleTimer();
         downloadedBytes += chunk.length;
+        if (!streamClosed) {
+          fileStream.write(chunk);
+        }
         if (onProgress && totalBytes > 0) {
-          const percent = Math.round((downloadedBytes / totalBytes) * 100);
+          const percent = Math.min(100, Math.round((downloadedBytes / totalBytes) * 100));
           onProgress({
             percent,
             downloadedMB: (downloadedBytes / 1048576).toFixed(1),
@@ -682,22 +681,36 @@ function downloadFileWithRedirects(url, destPath, onProgress, redirectCount = 0)
         }
       });
 
-      res.pipe(fileStream);
-      fileStream.on('finish', () => {
-        fileStream.close(() => resolve(destPath));
+      response.on('end', () => {
+        if (idleTimer) clearTimeout(idleTimer);
+        streamClosed = true;
+        fileStream.end(() => resolve(destPath));
       });
+
+      response.on('error', (err) => {
+        if (idleTimer) clearTimeout(idleTimer);
+        streamClosed = true;
+        fileStream.destroy();
+        try { fs.unlinkSync(destPath); } catch (e) {}
+        reject(err);
+      });
+
       fileStream.on('error', (err) => {
+        if (idleTimer) clearTimeout(idleTimer);
+        streamClosed = true;
+        try { request.abort(); } catch (e) {}
         try { fs.unlinkSync(destPath); } catch (e) {}
         reject(err);
       });
     });
-    req.on('error', (err) => {
+
+    request.on('error', (err) => {
+      if (idleTimer) clearTimeout(idleTimer);
       try { fs.unlinkSync(destPath); } catch (e) {}
       reject(err);
     });
-    req.setTimeout(60000, () => {
-      req.destroy(new Error('Download timed out'));
-    });
+
+    request.end();
   });
 }
 
